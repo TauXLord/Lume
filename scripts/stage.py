@@ -52,7 +52,9 @@ if mac:
     d=plistlib.loads(info.read_bytes())
     d.update(CFBundleName='Lume',CFBundleDisplayName='Lume',CFBundleExecutable='Lume',
          CFBundleIdentifier='app.lume.desktop',CFBundleIconFile='Lume.icns',
-         CFBundleShortVersionString='2.0.0',CFBundleVersion='2.0.0.2',
+         CFBundleShortVersionString='2.0.0',CFBundleVersion='2.0.0.3',
+         CFBundleURLTypes=[dict(CFBundleURLName='Lume',CFBundleURLSchemes=['lume'])],
+         NSCameraUsageDescription='O Lume usa a câmera escolhida para prévia e chamadas.',
          LSApplicationCategoryType='public.app-category.social-networking',LSMinimumSystemVersion='15.0',
          NSMicrophoneUsageDescription='O Lume usa a entrada de áudio que você escolheu para conversar ou transmitir som.',
          NSAudioCaptureUsageDescription='O Lume usa o áudio do sistema quando você escolhe compartilhar com som.',
@@ -60,7 +62,7 @@ if mac:
          NSLocalNetworkUsageDescription='O Lume conecta amigos pela rede local e estabelece chamadas diretas.',
          NSAppTransportSecurity={'NSAllowsLocalNetworking':True},
          ElectronAsarIntegrity={'Resources/app.asar':{'algorithm':'SHA256','hash':digest}})
-    for k in ['NSCameraUsageDescription','NSBluetoothAlwaysUsageDescription']:d.pop(k,None)
+    for k in ['NSBluetoothAlwaysUsageDescription']:d.pop(k,None)
     info.write_bytes(plistlib.dumps(d))
     for helper in (bundle/'Frameworks').glob('Electron Helper*.app'):
         old=helper.stem

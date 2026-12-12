@@ -1,3 +1,5 @@
+import {account,device,identity,proof,syncProfile} from './identity.js';
+import {configure,setupAdmin,inspect} from './admin.js';
 import {Mesh} from './rtc.js';
 import {profile,prefs,load,save,invitation,code,thumbnail} from './settings.js';
 import {microphone,devices} from './audio.js';
@@ -43,6 +45,7 @@ $('restart').onclick=()=>native?.restart();
 for(const id of ['close','back','save','understood'])$(id).onclick=()=>$('dialog').close();
 $('dialog').onclose=()=>{if(!$('picker').hidden&&!screen&&!choosing){sourceVersion++;audioVersion++;$('sources').replaceChildren();native?.stop()}};
 $('profile').onclick=()=>{
+ for(const id of ['private','hideDevice'])$(id).checked=prefs[id];$('bio').value=prefs.bio;$('username').disabled=!!account;
  photo=prefs.avatar;txt('profileError','');$('username').value=prefs.user;
  $('display').value=started?prefs.name:($('name').value||prefs.name);$('note').value=prefs.note;$('presence').value=prefs.status;
  $('image').value='';showPhoto();panel('account');
@@ -56,7 +59,7 @@ $('saveProfile').onclick=()=>{
  const user=$('username').value.trim().toLowerCase(),name=$('display').value.trim();
  if(!/^[a-z0-9._-]{2,22}$/.test(user)||!validName(name)){txt('profileError','Preencha o nome e use 2 a 22 letras sem acento, números, ponto, hífen ou _ no usuário.');return}
  if(users.some(u=>u.id!==me&&(u.user===user||u.name.toLowerCase()===name.toLowerCase()))){txt('profileError','Nome ou usuário em uso na sala.');return}
- Object.assign(prefs,{avatar:photo,status:$('presence').value,note:$('note').value.trim(),user,name});save(true);$('name').value=name;
+ Object.assign(prefs,{bio:$('bio').value,private:$('private').checked,hideDevice:$('hideDevice').checked,avatar:photo,status:$('presence').value,note:$('note').value.trim(),user,name});save(true);syncProfile();$('name').value=name;
  if(started)announce();$('dialog').close();
 };
 $('invite').onclick=()=>{
@@ -67,7 +70,7 @@ let lastProfile=0,profileTimer;
 function announce(){
  clearTimeout(profileTimer);
  const pause=Math.max(0,850-(Date.now()-lastProfile));
- profileTimer=setTimeout(()=>{if(!closed&&mesh){send(profile());lastProfile=Date.now()}},pause);
+ profileTimer=setTimeout(()=>{if(!closed&&mesh){send({...profile(),bio:prefs.bio,device:device(),...(prefs.private?{note:'',avatar:'',bio:'',status:'online'}:{})});lastProfile=Date.now()}},pause);
 }
 let currentInvite='';
 async function copy(value){
@@ -87,6 +90,8 @@ $('compose').onsubmit=e=>{
 function chat(m){
  show('noMessages',false);
  const block=el('div');block.append(el('strong','',m.id===me?'Você':m.name),el('time','',new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})),el('p','',m.text));
+ block.dataset.message=m.message;
+ if(users.find(u=>u.id===me)?.role>=2)block.append(button('x','Apagar mensagem',()=>send({t:'erase',message:m.message})));
  const log=$('messages');log.append(block);if(log.children.length>101)log.children[1].remove();
  log.scrollTop=log.scrollHeight;if($('chat').hidden){show('unread');txt('unread',++unread)}
 }
@@ -95,7 +100,7 @@ function queue(){
  q.append(el('p','','Confirme o código com seu amigo'));
  for(const u of waiting){
   const row=el('div','request'),who=el('div','who');
-  who.append(el('strong','',u.name),el('small','','Código '+u.pin));
+  who.append(el('strong','',u.name),el('small','','Código '+u.pin+(u.uid?' · ID '+u.uid.slice(0,10):' · Visitante')));
   row.append(who,button('check','Aceitar '+u.name,()=>send({t:'admit',id:u.id}),'primary'),button('x','Recusar '+u.name,()=>send({t:'remove',id:u.id}),'danger'));
   q.append(row);
  }
@@ -111,7 +116,7 @@ function redraw(){
  txt('prompt',active.length?'Telas disponíveis':users.length<=1?'Tudo pronto por aqui':'Quem vai transmitir?');
  txt('sub',active.length?'Escolha Assistir ao lado de um participante.':users.length<=1?(local?'Abra o convite em outra aba para testar.':'Use Convidar para chamar seus amigos.'):'Use Compartilhar tela para iniciar sua transmissão.');
  setButton('lock',locked?'lock-open':'lock-keyhole',locked?'Destrancar sala':'Trancar sala',locked?'Destrancar sala':'Trancar sala');
- people({users,me,mesh,host,requestView:watch,send,remove:u=>confirmAction('Remover participante?',u.name+' perderá o acesso à sessão. Tranque a sala para impedir novos pedidos.',()=>send({t:'remove',id:u.id}))});
+ people({users,me,mesh,inspect,host:users.find(u=>u.id===me)?.role>=2,requestView:watch,send,remove:u=>confirmAction('Remover participante?',u.name+' perderá o acesso à sessão. Tranque a sala para impedir novos pedidos.',()=>send({t:'remove',id:u.id}))});
  levels(mesh,me,talking);grid?.sync();
 }
 function controls(){
@@ -168,6 +173,10 @@ function metrics(){
 }
 function message(m){
  switch(m.t){
+ case 'challenge':
+  proof(m.challenge,endpoint).then(data=>{if(ws?.readyState===1&&!closed)send({...hello,...data})}).catch(()=>{ws?.close();error('Não foi possível validar sua conta. Entre novamente.')});break;
+ case 'policy':configure(m,me);break;
+ case 'erase':for(const item of $('messages').children)if(item.dataset.message===String(m.message))item.remove();break;
  case 'pending':status('Aguardando aprovação','Confirme o código com o anfitrião. O pedido vale por dois minutos.',m.pin);break;
  case 'welcome':
   if(!started)startTime=Date.now();else toast('Reconectado. Ative o microfone e a tela novamente se quiser.');
@@ -189,10 +198,11 @@ function message(m){
  case 'profile':profiles.set(m.id,m);break;
  case 'state':{
   const self=users.find(u=>u.id===me);
+  capacity=m.limit;configure(m,me);
   users=m.users.map(u=>({...profiles.get(u.id),...u}));locked=m.locked;
   for(const id of profiles.keys())if(!users.some(u=>u.id===id))profiles.delete(id);
   for(const id of selected)if(!users.some(u=>u.id===id&&u.screen&&u.active))selected.delete(id);
-  txt('mode',locked?'Sala trancada':lan?'Rede local':local?'Teste local':'Sala privada');
+  txt('mode',locked?'Sala trancada':m.name|| (lan?'Rede local':local?'Teste local':'Sala privada'));
   if(self?.screen&&!users.find(u=>u.id===me)?.screen)endCapture(false);
   mesh.sync(users);update();redraw();break;
  }
@@ -222,7 +232,7 @@ function connect(retry=false){
  let socket;try{socket=new WebSocket(endpoint.replace(/^http/,'ws')+'/ws')}catch{return retry?reconnect():error('Endereço de sala inválido.')}
  ws=socket;let rejected=false;
  timeout=setTimeout(()=>socket.close(),retry?4500:50000);
- socket.onopen=()=>{if(socket===ws)send(retry?{name:prefs.name,key:'',resume:sessionToken,id:me}:hello)};
+ socket.onopen=()=>{if(socket!==ws)return;if(!retry&&account){socket.send('identify');return}send(retry?{name:prefs.name,key:'',resume:sessionToken,id:me}:hello)};
  socket.onmessage=e=>{
   if(socket!==ws||closed)return;
   clearTimeout(timeout);
@@ -250,6 +260,10 @@ $('start').onsubmit=async e=>{
   save(true);endpoint=target.origin;
   const route=$('route').value;
   hello={name,key:target.key,online:host&&route==='online'};
+  if(host&&account){
+   const ids=state=>account.friends.filter(f=>f.state===state).slice(0,250).map(f=>f.id);
+   hello.friends=ids('friend');hello.blocked=ids('blocked');
+  }
   if(host&&!['local','online'].includes(route))hello.lan=route;
   $('online').disabled=true;show('error',false);
   status(host?'Abrindo a sala…':'Enviando pedido…',hello.online?'Criando um link temporário. Isso pode levar alguns segundos.':'Conectando ao Lume.');
@@ -377,14 +391,25 @@ $('go').onclick=async()=>{
  }catch(e){if(generation===epoch&&!closed)toast(report(e))}finally{choosing=false;captureRequest=null;controls();$('sources').replaceChildren()}
 };
 async function init(){
- await load();$('name').value=prefs.name;
+ await load();setupAdmin(send);await identity(localKey,()=>!!ws&&ws.readyState<2);$('name').value=prefs.name;
  if(!window.isSecureContext||!window.RTCPeerConnection)return status('WebRTC indisponível','Abra o aplicativo ou use um navegador compatível com WebRTC.');
- if(!/^[a-f0-9]{48}$/.test(localKey||invited||'')){
+ if(!/^(?:[a-f0-9]{48}|(?:[a-zA-Z0-9-]{1,20}\.)?[a-zA-Z0-9_-]{16})$/.test(localKey||invited||'')){
   status('Convite incompleto','Abra o link completo recebido ou inicie o Lume de novo.');return;
  }
  if(native&&localKey){
   for(const ip of await native.interfaces().catch(()=>[]))opt('route',ip,'Rede local · '+ip);
  }
  changeRole(!!localKey);show('start');
+ if(invited){
+  show('openApp');$('openApp').href='lume://join/'+encodeURIComponent(location.origin+'/#i='+invited);
+  fetch('/summary').then(r=>r.json()).then(s=>{if(s){txt('title',s.name||'Sala privada');txt('intro',s.count+' de '+s.limit+' pessoas · '+(s.locked?'Sala trancada':s.mode==='approval'?'Entrada com aprovação':'Confirme para entrar'))}}).catch(()=>{});
+ }
+ if(native){
+  const receive=url=>{
+   if(ws&&ws.readyState<2)return toast('Saia da sala antes de abrir outro convite.');
+   try{const target=invitation(url);changeRole(false);$('address').value=url;txt('intro','Convite para '+target.host+'. Confirme a entrada abaixo.')}catch{error('Convite inválido.')}
+  };
+  native.onJoin(receive);const pending=await native.pending();if(pending)receive(pending);
+ }
 }
 init().catch(()=>status('Falha ao iniciar','Feche e abra o Lume novamente.'));

@@ -170,3 +170,11 @@ input[type=range]{flex:1;min-height:22px;accent-color:var(--mint);padding:0;marg
 #sending{color:var(--mint);font-size:.84rem;font-weight:800;line-height:1.2}
 #sending::before{content:"";display:inline-block;border-radius:50%;background:currentColor;width:8px;height:8px;margin-right:7px}
 @media(max-width:1080px){.toolbar:has(#sending:not([hidden])){flex-wrap:wrap;row-gap:6px;padding-top:7px}#sending{width:100%;text-align:center}}
+details{margin-top:18px}summary,a{color:var(--mint);cursor:pointer}summary{font-weight:700}
+#access,#mode{overflow:hidden;max-width:155px;text-overflow:ellipsis;white-space:nowrap}
+.contact{padding:12px 0;border-bottom:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.contact strong,.contact p{width:100%}#details{overflow-wrap:anywhere}
+[role=button]{cursor:pointer}#adminError,#loginError{color:var(--red)}
+.avatar i:has(svg){display:grid;place-items:center;width:21px;height:21px;bottom:-4px;right:-6px;color:var(--bg)}
+.avatar i .ico{width:14px;height:14px;stroke-width:2.6}.avatar i.offline{background:#97a3b9}
+@media(max-width:580px){header{padding:0 10px;gap:5px}#roominfo,#help{display:none}#access{max-width:82px}#invite svg{display:none}}

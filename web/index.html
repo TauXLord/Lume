@@ -171,12 +171,13 @@
   <path d="M13 5v2" />
   <path d="M13 17v2" />
   <path d="M13 11v2" />
-</symbol></svg>
+</symbol><symbol id="i-phone" viewBox="0 0 24 24"><path d="M6 2h12v20H6z M11 19h2"/></symbol><symbol id="i-tablet" viewBox="0 0 24 24"><path d="M4 2h16v20H4z M11 19h2"/></symbol><symbol id="i-browser" viewBox="0 0 24 24"><path d="M2 4h20v16H2z M2 9h20 M6 6h1"/></symbol><symbol id="i-desktop" viewBox="0 0 24 24"><path d="M2 3h20v14H2z M12 17v4 M6 21h12"/></symbol><symbol id="i-multiple" viewBox="0 0 24 24"><path d="M12 17H2V4h17v4 M15 10h7v12h-7z M6 21h5"/></symbol><symbol id="i-laptop" viewBox="0 0 24 24"><path d="M4 4h16v13H4z M2 20h20"/></symbol><symbol id="i-camera" viewBox="0 0 24 24"><path d="M2 5h13v14H2z M15 10l7-4v12l-7-4"/></symbol></svg>
 <header>
  <div class="brand"><img width="36" height="36" src="/lume.svg" alt="">Lume</div>
  <div id="roominfo" class="row" hidden><span class="tag" id="mode"></span><span id="timer"></span></div>
  <div class="grow"></div>
  <button class="flat" id="help" title="Ajuda"><svg class="ico" aria-hidden="true"><use href="#i-circle-help"/></svg><span>Ajuda</span></button>
+ <button class="secondary small" id="access" hidden>Conta</button>
  <button class="flat" id="profile" title="Meu perfil"><svg class="ico" aria-hidden="true"><use href="#i-circle-user-round"/></svg><span>Meu perfil</span></button>
  <button class="primary small" id="invite" hidden><svg class="ico" aria-hidden="true"><use href="#i-user-plus"/></svg>Convidar</button>
 </header>
@@ -188,6 +189,7 @@
     <span class="eyebrow"><svg class="ico" aria-hidden="true"><use href="#i-lock-keyhole"/></svg> SALA PRIVADA</span>
     <h1 id="title">Entre amigos</h1>
     <p id="intro">Converse por voz e assista a várias telas ao mesmo tempo.</p>
+    <a id="openApp" hidden>Abrir no Lume instalado</a>
     <div class="seg" id="joinTabs"><button type="button" id="createTab">Criar sala</button><button type="button" id="joinTab">Entrar</button></div>
     <label for="name">Nome de exibição</label>
     <div class="input"><svg class="ico" aria-hidden="true"><use href="#i-user-round"/></svg><input id="name" placeholder="Como quer ser chamado?" maxlength="26" required autocomplete="off"></div>
@@ -206,7 +208,7 @@
    <noscript>Ative o JavaScript para usar o Lume.</noscript>
   </div>
  </section>
- <div class="note"><svg class="ico" aria-hidden="true"><use href="#i-shield-check"/></svg> Sem cadastro. Sem gravação pelo Lume.</div>
+ <div class="note"><svg class="ico" aria-hidden="true"><use href="#i-shield-check"/></svg> Cadastro opcional. Sem gravação pelo Lume.</div>
 </main>
 <main id="room" hidden>
  <div class="stageColumn">
@@ -233,7 +235,7 @@
   </div>
   <section id="people">
    <div class="scroll"><div id="queue" hidden></div><div id="roster"></div></div>
-   <div class="bottom" id="hostTools"><button id="lock" class="secondary full"><svg class="ico" aria-hidden="true"><use href="#i-lock-keyhole"/></svg>Trancar sala</button></div>
+   <div class="bottom" id="hostTools"><button id="manage" class="secondary full">Gerenciar sala</button><button id="lock" class="secondary full"><svg class="ico" aria-hidden="true"><use href="#i-lock-keyhole"/></svg>Trancar sala</button></div>
   </section>
   <section id="chat" hidden>
    <div class="scroll" id="messages" aria-live="polite"><p id="noMessages">As mensagens ficam nesta sala enquanto você estiver aqui.</p></div>
@@ -243,14 +245,55 @@
 </main>
 <dialog id="dialog">
  <button class="icon x" id="close" title="Fechar"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+ <section id="details" hidden></section>
+ <section id="administration" hidden>
+  <h2>Gerenciar sala</h2>
+  <label for="roomName">Nome</label><input id="roomName" maxlength="26">
+  <label for="roomPhoto">Imagem</label><input id="roomPhoto" type="file" accept="image/png,image/jpeg,image/webp">
+  <label for="roomLimit">Participantes</label><input id="roomLimit" type="number" min="2">
+  <label for="roomMode">Entrada</label><select id="roomMode">
+   <option value="approval">Aprovação manual</option><option value="friends">Amigos do anfitrião entram direto</option>
+   <option value="auto">Automática com link válido</option><option value="invite">Por convite válido</option>
+   <option value="restricted">Somente contas com cargo atribuído</option>
+  </select>
+  <p class="fine">A alteração cancela os pedidos pendentes. Atribua cargos pelo perfil das pessoas.</p>
+  <p id="adminError"></p><button id="roomSave" class="primary full">Salvar alterações</button><div id="banned"></div>
+ </section>
  <section id="invitePanel" hidden>
   <h2>Convide seus amigos</h2>
   <p id="inviteText"></p>
   <input id="link" readonly aria-label="Link de convite">
   <button class="primary full" id="copy"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg>Copiar convite</button>
   <button class="secondary full" id="code"><svg class="ico" aria-hidden="true"><use href="#i-ticket"/></svg>Copiar código para o app</button>
+  <details><summary>Personalizar e limitar</summary>
+   <label for="alias">Apelido opcional</label><input id="alias" maxlength="20" placeholder="Draco">
+   <div class="duo"><div><label for="minutes">Minutos</label><input type="number" id="minutes" min="0" value="60"></div>
+   <div><label for="uses">Usos</label><input type="number" id="uses" min="0" value="1"></div></div>
+   <p class="fine">Zero remove o limite durante esta sala.</p><button class="secondary full" id="newInvite">Substituir convite</button>
+  </details>
   <button class="flat full" id="rotate"><svg class="ico" aria-hidden="true"><use href="#i-refresh-cw"/></svg>Gerar novo convite</button>
   <p class="fine">O novo convite invalida o link e o código anteriores e cancela os pedidos pendentes. Mantenha o convite em sigilo.</p>
+ </section>
+ <section id="identity" hidden>
+  <h2>Conta e amigos</h2><p id="serverLabel" class="fine"></p>
+  <div id="loginPanel">
+   <label for="loginUser">Usuário</label><input id="loginUser" maxlength="22" autocomplete="username">
+   <label for="loginPassword">Senha · mínimo de 10 caracteres</label><input type="password" id="loginPassword" maxlength="128" autocomplete="current-password">
+   <label id="rememberRow" class="check"><input type="checkbox" id="remember"> Entrar automaticamente neste aparelho</label>
+   <div class="row"><button class="primary full" id="login">Entrar</button><button class="secondary full" id="register">Criar conta</button></div>
+   <details><summary>Recuperar acesso</summary><p>Preencha usuário e nova senha acima e cole sua chave de recuperação.</p>
+    <input type="password" id="recovery" autocomplete="off" aria-label="Chave de recuperação"><button id="recover" class="secondary full">Trocar senha e revogar sessões</button></details>
+  </div>
+  <div id="accountPanel" hidden>
+   <div id="recoveryBox" hidden><p>Guarde a chave de recuperação em segurança. Ela só será exibida agora.</p><input id="recoveryKey" aria-label="Chave de recuperação" readonly></div>
+   <h3 id="accountName"></h3><input id="myID" aria-label="ID público" readonly>
+   <h3>Amigos</h3><p class="fine">Adicione pessoas do mesmo servidor de contas.</p>
+   <div class="row"><input id="otherID" placeholder="ID público" aria-label="ID de amigo"><button class="secondary" id="addFriend">Adicionar</button></div><div id="contacts"></div>
+   <h3>Sessões ativas</h3><div id="sessions"></div>
+   <button class="secondary full" id="logout">Sair da conta</button>
+   <details><summary>Excluir conta</summary><input id="deletePassword" type="password" placeholder="Senha atual" aria-label="Senha para excluir conta"><button class="danger full" id="deleteAccount">Excluir definitivamente</button></details>
+  </div>
+  <p role="alert" id="loginError"></p>
  </section>
  <section id="account" hidden>
   <h2>Meu perfil</h2>
@@ -259,7 +302,10 @@
   <label for="display">Nome de exibição</label><input id="display" maxlength="26">
   <label for="presence">Disponibilidade</label><select id="presence"><option value="online">Disponível</option><option value="away">Ausente</option><option value="busy">Ocupado</option></select>
   <label for="note">Status</label><input id="note" maxlength="80" placeholder="O que está fazendo?">
-  <p class="fine">Seu perfil fica neste dispositivo e aparece para os membros aprovados. Os nomes não são identidades verificadas.</p>
+  <label for="bio">Biografia</label><input id="bio" maxlength="240">
+  <label class="check"><input type="checkbox" id="private"> Ocultar foto, status e biografia</label>
+  <label class="check"><input type="checkbox" id="hideDevice"> Ocultar dispositivo</label>
+  <p class="fine">O nome de exibição não comprova identidade. Confira o ID público.</p>
   <p id="profileError" role="alert"></p><button id="saveProfile" class="primary full">Salvar perfil</button>
  </section>
  <section id="settings" hidden>

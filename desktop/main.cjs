@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,session,ipcMain,dialog,desktopCapturer,systemPreferences,Menu}=require('electron');
+const {safeStorage,app,BrowserWindow,session,ipcMain,dialog,desktopCapturer,systemPreferences,Menu}=require('electron');
 const {spawn}=require('node:child_process');
 const path=require('node:path'),fs=require('node:fs'),os=require('node:os');
 const {randomUUID,X509Certificate}=require('node:crypto');
@@ -22,7 +22,39 @@ function handle(key,fn){
   return fn(...args);
  });
 }
+let pending=process.argv.find(a=>a.startsWith('lume://join/')&&a.length<700);
+function invite(url){
+ if(!url?.startsWith('lume://join/')||url.length>=700)return;
+ if(win&&!win.isDestroyed()&&trusted(win.webContents)&&!win.webContents.isLoading()){
+  win.show();win.focus();win.webContents.send('join',url);
+ }else pending=url;
+}
+app.on('open-url',(event,url)=>{event.preventDefault();invite(url)});
+app.on('second-instance',(_,argv)=>invite(argv.find(a=>a.startsWith('lume://join/'))));
 function register(){
+ handle('pending',()=>{const value=pending;pending=null;return value});
+ const directory=process.env.LUME_DIRECTORY||'';
+ const vault=path.join(app.getPath('userData'),'sessao-v3');
+ const available=()=>safeStorage.isEncryptionAvailable()&&
+    (process.platform!=='linux'||!['basic_text','unknown'].includes(safeStorage.getSelectedStorageBackend()));
+ handle('directory',()=>directory?new URL(directory).origin:'');
+ handle('remote',async data=>{
+  if(!directory||!/^https:\/\//.test(directory))throw Error('Diretório HTTPS indisponível');
+  const res=await fetch(new URL('/account',directory),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),redirect:'error',signal:AbortSignal.timeout(12000)});
+  if(!res.ok)throw Error('Diretório indisponível');
+  return res.json();
+ });
+ handle('vault',token=>{
+  if(token===null){fs.rmSync(vault,{force:true});return}
+  if(!available())return false;
+  if(token===undefined){
+   try{const data=JSON.parse(safeStorage.decryptString(fs.readFileSync(vault)));return data.directory===directory?data.token:null}catch{return null}
+  }
+  if(!/^[a-f0-9]{48}$/.test(token))return false;
+  const tmp=vault+'.'+randomUUID();
+  fs.writeFileSync(tmp,safeStorage.encryptString(JSON.stringify({token,directory})),{mode:0o600,flag:'wx'});
+  fs.renameSync(tmp,vault);return true;
+ });
  const file=path.join(app.getPath('userData'),'ajustes-v2.json');
  handle('load',()=>{try{if(fs.statSync(file).size<131072)return JSON.parse(fs.readFileSync(file,'utf8'))}catch{}return {}});
  handle('save',obj=>{
@@ -130,7 +162,7 @@ function configure(s){
 }
 async function boot(){
  base='';lan=null;stop();
- const proc=spawn(exe,['--desktop','--no-open'],{windowsHide:true,stdio:['pipe','pipe','ignore']});
+ const proc=spawn(exe,['--desktop','--no-open'],{env:{...process.env,LUME_DATA:process.env.LUME_DATA||path.join(app.getPath('userData'),'dados')},windowsHide:true,stdio:['pipe','pipe','ignore']});
  core=proc;
  proc.stdin.on('error',()=>{});
  const url=await new Promise((resolve,reject)=>{
@@ -143,7 +175,9 @@ async function boot(){
  await win.loadURL(url);
 }
 function fatal(){dialog.showErrorBox('Lume','Não foi possível iniciar o núcleo local. Confira a instalação e abra o Lume novamente.');app.quit()}
-app.whenReady().then(async()=>{
+if(app.isPackaged&&!app.requestSingleInstanceLock())app.quit();
+else app.whenReady().then(async()=>{
+ if(app.isPackaged)app.setAsDefaultProtocolClient('lume');
  Menu.setApplicationMenu(null);register();
  const s=session.fromPartition('lume-'+randomUUID());configure(s);
  win=new BrowserWindow({width:1220,height:810,minWidth:740,minHeight:540,backgroundColor:'#090d16',title:'Lume',autoHideMenuBar:true,icon:path.join(__dirname,'icon.png'),webPreferences:{additionalArguments:process.platform==='linux'||(win32&&Number(os.release().split('.')[2])>=20348)?['--lume-process-audio']:[],preload:path.join(__dirname,'preload.cjs'),session:s,sandbox:true,nodeIntegration:false,contextIsolation:true,webSecurity:true,devTools:!app.isPackaged,spellcheck:false}});

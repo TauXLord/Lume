@@ -32,11 +32,14 @@ Section "Lume"
 SetShellVarContext current
 SetOutPath "$INSTDIR"
 File /r "{directory}/*"
+WriteRegStr HKCU "Software\Classes\lume" "" "URL:Lume"
+WriteRegStr HKCU "Software\Classes\lume" "URL Protocol" ""
+WriteRegStr HKCU "Software\Classes\lume\shell\open\command" "" '"$INSTDIR\Lume.exe" "%1"'
 WriteUninstaller "$INSTDIR\Desinstalar.exe"
 CreateShortCut "$SMPROGRAMS\Lume.lnk" "$INSTDIR\Lume.exe"
 CreateShortCut "$DESKTOP\Lume.lnk" "$INSTDIR\Lume.exe"
 WriteRegStr HKCU "{registry}" "DisplayName" "Lume Desktop 2 Beta"
-WriteRegStr HKCU "{registry}" "DisplayVersion" "2.0.0-beta.2"
+WriteRegStr HKCU "{registry}" "DisplayVersion" "2.0.0-beta.3"
 WriteRegStr HKCU "{registry}" "DisplayIcon" "$INSTDIR\Lume.exe"
 WriteRegStr HKCU "{registry}" "UninstallString" '"$INSTDIR\Desinstalar.exe"'
 SectionEnd
@@ -45,6 +48,7 @@ SetShellVarContext current
 Delete "$SMPROGRAMS\Lume.lnk"
 Delete "$DESKTOP\Lume.lnk"
 DeleteRegKey HKCU "{registry}"
+DeleteRegKey HKCU "Software\Classes\lume"
 {removal}
 Delete "$INSTDIR\Desinstalar.exe"
 RMDir "$INSTDIR"

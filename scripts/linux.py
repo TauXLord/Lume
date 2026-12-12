@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory() as tmp:
         target.parent.mkdir(exist_ok=True,parents=True)
         target.write_text(txt)
     save('DEBIAN/control','''Package: lume-desktop
-Version: 2.0.0~beta2
+Version: 2.0.0~beta3
 Section: net
 Priority: optional
 Architecture: amd64
@@ -26,7 +26,8 @@ Description: Lume Desktop - voz e tela entre amigos
 Type=Application
 Name=Lume
 Comment=Voz e tela entre amigos
-Exec=/opt/lume/lume-desktop
+Exec=/opt/lume/lume-desktop %u
+MimeType=x-scheme-handler/lume;
 Icon=lume
 Terminal=false
 Categories=Network;Chat;AudioVideo;

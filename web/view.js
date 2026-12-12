@@ -40,7 +40,11 @@ export function avatar(u){
  const a=el('div','avatar');
  if(u.avatar){const img=el('img');img.src=u.avatar;img.alt='';a.append(img)}
  else a.textContent=[...u.name][0]?.toUpperCase()||'L';
- const d=el('i',u.status||'online');d.title={away:'Ausente',busy:'Ocupado',online:'Disponível'}[u.status||'online'];a.append(d);return a;
+ const d=el('i',u.status||'online');d.title={away:'Ausente',busy:'Ocupado',online:'Disponível'}[u.status||'online'];if(u.device&&u.device!=='unknown'){
+  d.append(icon(u.device));d.title+=' · '+({phone:'Celular',tablet:'Tablet',desktop:'Computador',browser:'Navegador',multiple:'Vários aparelhos',laptop:'Notebook'}[u.device]||'');
+ }
+ if(u.active===false)d.className='offline';
+ a.append(d);return a;
 }
 export function range(label,target,key,change,max=100){
  const row=el('label','range'),bar=el('input'),number=el('span');
@@ -61,7 +65,7 @@ export function volumeControl(u,kind,mesh){
  update();
  r.append(mute,range((voice?'Voz de ':'Som de ')+u.name,p,kind,()=>mesh.mixAll()));return r;
 }
-export function people({users,me,mesh,host,requestView,remove,send}){
+export function people({users,me,mesh,host,inspect,requestView,remove,send}){
  const list=$('roster');list.replaceChildren();
  for(const u of users){
   const card=el('div','member');card.dataset.uid=u.id;
@@ -70,8 +74,11 @@ export function people({users,me,mesh,host,requestView,remove,send}){
   const line=[u.id===0?'Anfitrião':'',u.user?'@'+u.user:'',u.note].filter(Boolean);
   who.append(el('strong','',u.name+(self?' (você)':'')),el('small','',!u.active?'Reconectando…':line.join(' · ')||'Na sala'));
   row.append(avatar(u),who,icon(u.mic?'mic':'mic-off',u.mic));
+  for(const hit of [row.firstChild,who]){
+   hit.tabIndex=0;hit.setAttribute('role','button');hit.onclick=()=>inspect(u);hit.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')hit.click()};
+  }
   if(u.screen)row.append(icon('monitor-up',true));
-  if(host&&!self)row.append(button('user-minus','Remover '+u.name,()=>remove(u)));
+  if(host&&!self&&u.id!==0&&users.find(p=>p.id===me)?.role>u.role)row.append(button('user-minus','Remover '+u.name,()=>remove(u)));
   card.append(row);
   if(!self&&u.active){
    const bar=el('div','mixbar'),meter=el('small','signal');

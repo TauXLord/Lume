@@ -211,4 +211,4 @@ async def test():
             proc.terminate()
             await proc.wait()
         await asyncio.gather(*(s.close() for s in users),return_exceptions=True)
-asyncio.run(asyncio.wait_for(test(),duration_target+60))
+if __name__=='__main__':asyncio.run(asyncio.wait_for(test(),duration_target+60))

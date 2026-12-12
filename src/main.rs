@@ -209,6 +209,14 @@ fn routes(server: Arc<Server>, admin: bool) -> Router {
             axum::routing::post(accounts::local).layer(axum::extract::DefaultBodyLimit::max(32768)),
         )
         .route(
+            "/identity.js",
+            asset!("identity.js", "text/javascript; charset=utf-8"),
+        )
+        .route(
+            "/admin.js",
+            asset!("admin.js", "text/javascript; charset=utf-8"),
+        )
+        .route(
             "/summary",
             get(|State(e): State<Endpoint>| async move {
                 axum::Json(
