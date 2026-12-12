@@ -189,7 +189,7 @@
     <span class="eyebrow"><svg class="ico" aria-hidden="true"><use href="#i-lock-keyhole"/></svg> SALA PRIVADA</span>
     <h1 id="title">Entre amigos</h1>
     <p id="intro">Converse por voz e assista a várias telas ao mesmo tempo.</p>
-    <a id="openApp" hidden>Abrir no Lume instalado</a>
+    <a id="openApp" hidden>Abrir no Lume instalado</a> <a id="install" hidden href="https://github.com/TauXLord/Lume/releases" target="_blank" rel="noopener noreferrer">Instalar e voltar a este convite</a>
     <div class="seg" id="joinTabs"><button type="button" id="createTab">Criar sala</button><button type="button" id="joinTab">Entrar</button></div>
     <label for="name">Nome de exibição</label>
     <div class="input"><svg class="ico" aria-hidden="true"><use href="#i-user-round"/></svg><input id="name" placeholder="Como quer ser chamado?" maxlength="26" required autocomplete="off"></div>
@@ -339,6 +339,7 @@
  <section id="settings" hidden>
   <h2>Áudio e desempenho</h2>
   <div class="row"><button class="secondary full" id="effects">Sons</button><button class="secondary full" id="diagnose">Diagnóstico</button></div>
+  <label id="notificationsRow" class="check" hidden><input type="checkbox" id="notifications"> Notificar mensagens em segundo plano</label>
   <label for="motion">Animações</label><select id="motion"><option value="full">Completas</option><option value="reduced">Reduzidas</option><option value="none">Desativadas</option></select>
   <label for="preset">Perfil de desempenho</label><select id="preset"><option value="eco">Econômico</option><option value="balance">Equilibrado</option><option value="high">Alta qualidade</option></select>
   <div class="duo"><div><label for="resolution">Resolução</label><select id="resolution"><option>480</option><option>720</option><option>1080</option><option>1440</option><option>2160</option><option value="0">Nativa</option></select></div>

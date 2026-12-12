@@ -1,0 +1,111 @@
+import { copyFile, mkdir, readFile, writeFile, access } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { build } from 'esbuild';
+
+const origin = process.env.LUME_DIRECTORY || '';
+if (
+  origin &&
+  (!origin.startsWith('https://') || new URL(origin).origin !== origin)
+)
+  throw Error('Use somente uma origem HTTPS em LUME_DIRECTORY');
+await mkdir('www', { recursive: true });
+for (const asset of [
+  'lago.png',
+  'lume.woff2',
+  'lume.svg',
+  'lume.css',
+  'pcm.js',
+])
+  await copyFile('../web/' + asset, 'www/' + asset);
+const html = await readFile('../web/index.html', 'utf8');
+await writeFile(
+  'www/index.html',
+  html.replace('src="/app.js"', 'src="/entry.js"'),
+);
+await build({
+  stdin: {
+    contents: await readFile('entry.js', 'utf8'),
+    resolveDir: process.cwd(),
+  },
+  bundle: true,
+  format: 'esm',
+  target: 'es2022',
+  outfile: 'www/entry.js',
+  alias: { 'lume-client': '../web/app.js' },
+  define: { ACCOUNT_ORIGIN: JSON.stringify(origin) },
+});
+const cap = (...args) =>
+  execFileSync(
+    process.execPath,
+    ['node_modules/@capacitor/cli/bin/capacitor', ...args],
+    { stdio: 'inherit' },
+  );
+for (const platform of ['android', 'ios']) {
+  try {
+    await access(platform);
+  } catch {
+    cap('add', platform);
+  }
+}
+async function insert(path, marker, tag, text) {
+  const content = await readFile(path, 'utf8');
+  if (content.includes(tag)) return;
+  if (!content.includes(marker)) throw Error('Revise o template ' + path);
+  await writeFile(path, content.replace(marker, text + '\n' + marker));
+}
+const xml = 'android/app/src/main/AndroidManifest.xml';
+await insert(
+  xml,
+  '</manifest>',
+  'android.permission.RECORD_AUDIO',
+  `
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <uses-feature android:name="android.hardware.microphone" android:required="false"/>`,
+);
+await insert(
+  xml,
+  '</activity>',
+  'android:scheme="lume"',
+  `
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="lume" android:host="join"/>
+            </intent-filter>`,
+);
+await insert(
+  'ios/App/App/Info.plist',
+  '</dict>\n</plist>',
+  'CFBundleURLSchemes',
+  `
+    <key>NSCameraUsageDescription</key><string>Use a câmera para prévia e videochamadas.</string>
+    <key>NSMicrophoneUsageDescription</key><string>Converse com as pessoas da sala.</string>
+    <key>CFBundleURLTypes</key><array><dict>
+        <key>CFBundleURLSchemes</key><array><string>lume</string></array>
+    </dict></array>`,
+);
+async function edit(file, pattern, replacement) {
+  const content = await readFile(file, 'utf8');
+  await writeFile(file, content.replace(pattern, replacement));
+}
+await edit(xml, 'android:allowBackup="true"', 'android:allowBackup="false"');
+await edit(
+  'android/app/build.gradle',
+  /versionCode 1\s+versionName "1.0"/,
+  'versionCode 200003\n        versionName "2.0.0-beta.3"',
+);
+await edit(
+  'ios/App/App.xcodeproj/project.pbxproj',
+  /MARKETING_VERSION = 1.0;/g,
+  'MARKETING_VERSION = 2.0.0;',
+);
+await edit(
+  'ios/App/App.xcodeproj/project.pbxproj',
+  /CURRENT_PROJECT_VERSION = 1;/g,
+  'CURRENT_PROJECT_VERSION = 3;',
+);
+cap('sync');

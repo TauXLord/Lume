@@ -1,6 +1,7 @@
 import { $, el, txt, show, panel, confirmAction, toast } from './view.js';
 import { prefs, save } from './settings.js';
-const native = window.lume;
+const native = window.lume,
+  mobile = window.mobileLume;
 let key,
   remote,
   token = '',
@@ -41,7 +42,7 @@ export function device() {
 async function api(op, data = {}) {
   const body = { op, token, ...data };
   const out = remote
-    ? await native.remote(body)
+    ? await (native || mobile).remote(body)
     : await fetch('/account', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Lume': key },
@@ -184,8 +185,8 @@ export function addFriend(id) {
 export async function identity(localKey, active) {
   key = localKey;
   inRoom = active;
-  if (!key) return;
-  remote = await native?.directory();
+  if (!key && !mobile?.directory) return;
+  remote = mobile?.directory || (await native?.directory());
   txt(
     'serverLabel',
     remote ||

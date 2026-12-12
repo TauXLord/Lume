@@ -22,7 +22,7 @@ const username=s=>s.toLowerCase().normalize('NFD').replace(/[^a-z0-9._-]/g,'').s
 function report(e){warning('capture');return e.name==='NotAllowedError'?'Seleção cancelada ou sem permissão no sistema.':e.message||'Não foi possível iniciar a captura.'}
 function status(title,reason,pin=''){
  show('lobby');show('room',false);show('start',false);show('status');txt('headline',title);txt('reason',reason);
- show('pin',!!pin);show('cancel',!!pin);txt('pin',pin);show('restart',closed&&!!native);
+ show('pin',!!pin);show('cancel',!!pin);txt('pin',pin);show('restart',closed&&!!(native||window.mobileLume));
 }
 function error(msg){
  show('status',false);show('start');show('error');txt('error',msg);
@@ -44,7 +44,7 @@ function changeRole(create){
 $('createTab').onclick=()=>changeRole(true);$('joinTab').onclick=()=>changeRole(false);
 $('route').onchange=()=>changeRole(true);
 $('help').onclick=()=>panel('info');
-$('restart').onclick=()=>native?.restart();
+$('restart').onclick=()=>native?native.restart():location.reload();
 $('save').addEventListener('click',syncProfile);
 for(const id of ['close','back','save','understood'])$(id).onclick=()=>$('dialog').close();
 $('dialog').onclose=()=>{if(!$('picker').hidden&&!screen&&!choosing){sourceVersion++;audioVersion++;$('sources').replaceChildren();native?.stop()}};
@@ -92,6 +92,7 @@ $('compose').onsubmit=e=>{
  if(text)send({t:'chat',text});$('message').value='';$('message').focus();
 };
 function chat(m){
+ if(m.id!==me&&document.hidden&&prefs.notifications&&prefs.status!=='busy')window.mobileLume?.notify().catch(()=>warning('notification'));
  show('noMessages',false);
  const block=el('div');block.append(el('strong','',m.id===me?'Você':m.name),el('time','',new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})),el('p','',m.text));
  block.dataset.message=m.message;
@@ -274,6 +275,7 @@ $('start').onsubmit=async e=>{
   let target;
   if(host)target={origin:location.origin,key:localKey};
   else target=invitation(invited?location.origin+'/#i='+invited:$('address').value);
+  if(window.mobileLume&&!target.host.endsWith('.trycloudflare.com'))throw Error('Use o convite de internet do anfitrião.');
   if(target.pin){if(!native)throw Error('Abra o convite local no app Lume.');await native.pin(target.host,target.pin)}
   prefs.name=name;
   if(!prefs.user)prefs.user=username(name).length>=2?username(name):'lume'+crypto.randomUUID().slice(0,6);
@@ -420,6 +422,20 @@ $('go').onclick=async()=>{
 async function init(){
  await load();setupAdmin(send);await identity(localKey,()=>!!ws&&ws.readyState<2);effects(()=>!!screen?.audio||choosing&&!screen);diagnostics(()=>mesh);$('name').value=prefs.name;
  if(!window.isSecureContext||!window.RTCPeerConnection)return status('WebRTC indisponível','Abra o aplicativo ou use um navegador compatível com WebRTC.');
+ if(window.mobileLume){
+  show('notificationsRow');$('notifications').checked=prefs.notifications;
+  $('notifications').onchange=async()=>{
+   prefs.notifications=$('notifications').checked&&await window.mobileLume.enable().catch(()=>false);
+   $('notifications').checked=prefs.notifications;save();
+  };
+  changeRole(false);show('start');show('joinFields');show('joinTabs',false);
+  txt('title','Entrar na sala');txt('intro','Cole o convite de internet do anfitrião.');
+  window.mobileLume.onJoin(url=>{
+   if(ws&&ws.readyState<2)return toast('Saia da sala para abrir outro convite.');
+   try{const target=invitation(url);if(!target.host.endsWith('.trycloudflare.com'))throw Error();$('address').value=url;txt('intro','Convite para '+target.host+'. Confirme abaixo.')}catch{error('Use um convite de internet válido.')}
+  });
+  return;
+ }
  if(!/^(?:[a-f0-9]{48}|(?:[a-zA-Z0-9-]{1,20}\.)?[a-zA-Z0-9_-]{16})$/.test(localKey||invited||'')){
   status('Convite incompleto','Abra o link completo recebido ou inicie o Lume de novo.');return;
  }
@@ -428,7 +444,7 @@ async function init(){
  }
  changeRole(!!localKey);show('start');
  if(invited){
-  show('openApp');$('openApp').href='lume://join/'+encodeURIComponent(location.origin+'/#i='+invited);
+  show('openApp');show('install');$('openApp').href='lume://join/'+encodeURIComponent(location.origin+'/#i='+invited);
   fetch('/summary').then(r=>r.json()).then(s=>{if(s){txt('title',s.name||'Sala privada');txt('intro',s.count+' de '+s.limit+' pessoas · '+(s.locked?'Sala trancada':s.mode==='approval'?'Entrada com aprovação':'Confirme para entrar'))}}).catch(()=>{});
  }
  if(native){

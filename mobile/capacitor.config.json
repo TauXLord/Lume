@@ -1,0 +1,8 @@
+{
+  "appId":"app.lume.mobile",
+  "appName":"Lume",
+  "webDir":"www",
+  "server":{"hostname":"localhost","androidScheme":"https","iosScheme":"capacitor"},
+  "android":{"allowMixedContent":false},
+  "ios":{"contentInset":"always"}
+}

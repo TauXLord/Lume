@@ -132,9 +132,10 @@ async fn upgrade(State(e): State<Endpoint>, headers: HeaderMap, ws: WebSocketUpg
     let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok());
     let client = !e.admin
         && origin.is_some_and(|s| {
-            s.strip_prefix("http://127.0.0.1:")
-                .and_then(|p| p.parse::<u16>().ok())
-                .is_some_and(|p| p >= 1024)
+            matches!(s, "https://localhost" | "capacitor://localhost")
+                || s.strip_prefix("http://127.0.0.1:")
+                    .and_then(|p| p.parse::<u16>().ok())
+                    .is_some_and(|p| p >= 1024)
         });
     if wanted.is_none() || (origin != wanted.as_deref() && !client) {
         return StatusCode::FORBIDDEN.into_response();
