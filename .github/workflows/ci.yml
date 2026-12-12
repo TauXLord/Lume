@@ -42,6 +42,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
+          cache-dependency-path: mobile/package-lock.json
       - run: npm ci --prefix mobile && npm --prefix mobile run prepare:mobile
       - run: cd mobile/android && bash gradlew --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4

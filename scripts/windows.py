@@ -31,7 +31,7 @@ UninstallIcon "{icon}"
 Section "Lume"
 SetShellVarContext current
 SetOutPath "$INSTDIR"
-File /r "{directory}/*"
+File /r "{directory}\*"
 WriteRegStr HKCU "Software\Classes\lume" "" "URL:Lume"
 WriteRegStr HKCU "Software\Classes\lume" "URL Protocol" ""
 WriteRegStr HKCU "Software\Classes\lume\shell\open\command" "" '"$INSTDIR\Lume.exe" "%1"'
