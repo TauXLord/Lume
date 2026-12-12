@@ -75,3 +75,22 @@ test('interrupção tardia da permissão de tela e microfone',async()=>{
   if(win)globalThis.window=win;else delete globalThis.window;
  }
 });
+test('convites curtos, alias, protocolo e navegador',()=>{
+ const link='https://hello.trycloudflare.com/#i=Draco.abcdABCD0123-_89';
+ assert.deepEqual(invitation('lume://join/'+encodeURIComponent(link)),invitation(link));
+ assert.throws(()=>invitation('https://hello.trycloudflare.com/#i=Draco'));
+ assert.throws(()=>invitation('lume://join/'+encodeURIComponent('https://invalid.example/#i=Draco.abcdABCD0123-_89')));
+});
+test('UHD, nativa, ultrawide e limite independente',async()=>{
+ const {sizing}=await import('../web/capture.js');
+ for(const h of [480,720,1080,1440,2160,0]){
+  const p={height:h,fps:120,bitrate:14};
+  assert.equal(target(p,2).rate,14000000);
+  assert.equal(target(p,1).height,360);
+  Object.assign(prefs,p);
+  await sizing({applyConstraints:async c=>{
+   assert.equal(c.width,undefined);assert.equal(c.height?.max,h||undefined);
+   assert.equal(c.frameRate.max,120);
+  }});
+ }
+});

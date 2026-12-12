@@ -224,6 +224,8 @@
    <button id="mic" class="icon" title="Ligar microfone"><svg class="ico" aria-hidden="true"><use href="#i-mic-off"/></svg></button>
    <button id="sound" class="icon" title="Silenciar a sala"><svg class="ico" aria-hidden="true"><use href="#i-volume-2"/></svg></button>
    <button id="share" class="primary"><svg class="ico" aria-hidden="true"><use href="#i-monitor-up"/></svg><span>Compartilhar tela</span></button>
+   <button id="swap" class="icon" title="Trocar fonte" hidden><svg class="ico"><use href="#i-refresh-cw"/></svg></button>
+   <button id="camera" class="icon" title="Configurar câmera"><svg class="ico"><use href="#i-camera"/></svg></button>
    <button id="options" class="icon" title="Áudio e desempenho"><svg class="ico" aria-hidden="true"><use href="#i-sliders-horizontal"/></svg></button>
    <button id="leave" class="icon danger" title="Sair da sala"><svg class="ico" aria-hidden="true"><use href="#i-phone-off"/></svg></button>
   </div>
@@ -308,11 +310,27 @@
   <p class="fine">O nome de exibição não comprova identidade. Confira o ID público.</p>
   <p id="profileError" role="alert"></p><button id="saveProfile" class="primary full">Salvar perfil</button>
  </section>
+ <section id="videoSetup" hidden>
+  <h2>Câmera</h2>
+  <video class="webcam" id="preview" playsinline muted autoplay hidden></video>
+  <label for="videoInput">Dispositivo físico ou virtual</label><select id="videoInput"></select>
+  <div class="duo">
+   <div><label for="cameraHeight">Altura</label><select id="cameraHeight"><option>480</option><option>720</option><option>1080</option><option>1440</option><option>2160</option></select></div>
+   <div><label for="cameraFPS">FPS</label><select id="cameraFPS"><option>15</option><option>30</option><option>60</option></select></div>
+  </div>
+  <label class="check"><input id="mirror" type="checkbox"> Espelhar apenas a prévia</label>
+  <p id="videoError" role="alert"></p>
+  <button class="secondary full" id="testVideo">Ver prévia</button>
+  <button class="primary full" id="publishVideo" disabled>Enviar vídeo à sala</button>
+  <button class="danger full" id="stopVideo">Desligar câmera</button>
+ </section>
  <section id="settings" hidden>
   <h2>Áudio e desempenho</h2>
   <label for="preset">Perfil de desempenho</label><select id="preset"><option value="eco">Econômico</option><option value="balance">Equilibrado</option><option value="high">Alta qualidade</option></select>
-  <div class="duo"><div><label for="resolution">Resolução</label><select id="resolution"><option>480</option><option>720</option><option>1080</option></select></div>
-  <div><label for="fps">Quadros por segundo</label><select id="fps"><option>15</option><option>24</option><option>30</option><option>60</option></select></div></div>
+  <div class="duo"><div><label for="resolution">Resolução</label><select id="resolution"><option>480</option><option>720</option><option>1080</option><option>1440</option><option>2160</option><option value="0">Nativa</option></select></div>
+  <div><label for="fps">Quadros por segundo</label><select id="fps"><option>15</option><option>24</option><option>30</option><option>60</option><option value="120">120 · experimental</option></select></div></div>
+  <label for="bitrate">Teto por espectador em Mbps · 0 para automático</label><input type="number" min="0" max="100" id="bitrate">
+  <label class="check"><input type="checkbox" id="lowData"> Receber telas em qualidade reduzida</label>
   <p class="fine">São limites de captura. A taxa real depende da fonte, da rede e do equipamento. As prévias usam até 360p e 15 fps.</p>
   <h3>Volume local</h3><div id="masters"></div>
   <label for="input">Microfone</label><select id="input"></select>

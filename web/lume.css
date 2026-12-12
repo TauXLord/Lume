@@ -178,3 +178,6 @@ details{margin-top:18px}summary,a{color:var(--mint);cursor:pointer}summary{font-
 .avatar i:has(svg){display:grid;place-items:center;width:21px;height:21px;bottom:-4px;right:-6px;color:var(--bg)}
 .avatar i .ico{width:14px;height:14px;stroke-width:2.6}.avatar i.offline{background:#97a3b9}
 @media(max-width:580px){header{padding:0 10px;gap:5px}#roominfo,#help{display:none}#access{max-width:82px}#invite svg{display:none}}
+.webcam{display:block;width:100%;max-height:36vh;object-fit:contain;background:#090d16;border-radius:13px;margin:12px auto}.mirror{transform:scaleX(-1)}
+.toolbar{flex-wrap:wrap;row-gap:6px}
+@media(max-width:1080px){#share span{display:none}#share .ico{display:block}#share{padding:0;width:44px;flex:0 0 44px}}

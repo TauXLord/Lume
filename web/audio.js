@@ -43,8 +43,8 @@ export async function microphone(ended,speaking,signal){
 }
 export async function mix(ids,mode,lost){
  const ctx=new AudioContext({sampleRate:48000,latencyHint:'interactive'});
- let dest;
- function close(){window.lume.pcm(null);window.lume.stop().catch(()=>{});if(dest)stop(dest.stream);ctx.close().catch(()=>{})}
+ const group=crypto.randomUUID();let dest;
+ function close(){window.lume.pcm(group,null);window.lume.stopMix(group).catch(()=>{});if(dest)stop(dest.stream);ctx.close().catch(()=>{})}
  try{
  await ctx.audioWorklet.addModule('/pcm.js');await ctx.resume();
  dest=ctx.createMediaStreamDestination();
@@ -53,12 +53,12 @@ export async function mix(ids,mode,lost){
  const node=new AudioWorkletNode(ctx,'lume-pcm',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});
  node.connect(dest);nodes.set(id,node);
  }
- window.lume.pcm((id,buf)=>{
+ window.lume.pcm(group,(id,buf)=>{
  if(!buf){lost();return}
  const bytes=new Uint8Array(buf);
  nodes.get(id)?.port.postMessage(new Float32Array(bytes.buffer),[bytes.buffer]);
  });
- await window.lume.audio(ids,mode);
+ await window.lume.audio(ids,mode,group);
  return {track:dest.stream.getAudioTracks()[0],close};
  }catch(err){close();throw err}
 }

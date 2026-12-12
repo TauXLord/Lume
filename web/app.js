@@ -1,3 +1,4 @@
+import {cameraControls} from './camera.js';
 import {account,device,identity,proof,syncProfile} from './identity.js';
 import {configure,setupAdmin,inspect} from './admin.js';
 import {Mesh} from './rtc.js';
@@ -119,12 +120,22 @@ function redraw(){
  people({users,me,mesh,inspect,host:users.find(u=>u.id===me)?.role>=2,requestView:watch,send,remove:u=>confirmAction('Remover participante?',u.name+' perderá o acesso à sessão. Tranque a sala para impedir novos pedidos.',()=>send({t:'remove',id:u.id}))});
  levels(mesh,me,talking);grid?.sync();
 }
+let camera=null;
+const closeCamera=cameraControls((track,notify)=>{
+ const was=!!camera;camera=track;
+ if(notify&&was!==!!track)send({t:'camera',on:!!track});
+ update();redraw();
+});
 function controls(){
+ const mask=users.find(u=>u.id===me)?.mask||0;
+ $('mic').disabled=!!(mask&1);$('camera').disabled=!!(mask&4);
+ $('camera').setAttribute('aria-pressed',!!camera);
+ show('swap',!!screen&&!choosing);
  setButton('mic',mic?'mic':'mic-off',mic?'Desligar microfone':'Ligar microfone','',!!mic);
  setButton('sound',muted?'volume-x':'volume-2',muted?'Ouvir a sala':'Silenciar a sala','',muted);
  const label=screen?'Parar transmissão':choosing?'Escolhendo…':'Compartilhar tela';
  setButton('share',screen?'monitor-stop':'monitor-up',label,label);
- $('share').disabled=choosing;$('share').className=screen?'danger':'primary';
+ $('share').disabled=choosing||!!(mask&2);$('share').className=screen?'danger':'primary';
  const sound=screen?.audio?.readyState==='live';
  show('sending',!!screen);
  if(screen)txt('sending',sound?'Tela com áudio':'Tela sem áudio');
@@ -132,11 +143,11 @@ function controls(){
 }
 function update(){
  const self=users.find(u=>u.id===me);
- mesh?.update([self?.screen?screen?.track||null:null,self?.mic?mic?.track||null:null,self?.screen?screen?.audio||null:null]);
+ mesh?.update([self?.screen?screen?.track||null:null,self?.mic?mic?.track||null:null,self?.screen?screen?.audio||null:null,self?.camera?camera:null]);
  controls();
 }
 function endCapture(notify=true){
- screen?.close();screen=null;if(notify)send({t:'share',on:false});update();redraw();
+ captureRequest?.abort();screen?.close();screen=null;if(notify)send({t:'share',on:false});update();redraw();
 }
 function silence(notify=true){mic?.close();mic=null;talking=false;if(notify)send({t:'mic',on:false});update()}
 $('mic').onclick=async()=>{
@@ -155,7 +166,7 @@ function hear(value){
 $('sound').onclick=()=>hear(!muted);$('unlock').onclick=()=>hear(false);
 function cleanup(){
  epoch++;sourceVersion++;audioVersion++;captureRequest?.abort();microphoneRequest?.abort();clearTimeout(profileTimer);clearInterval(ticker);clearInterval(meter);
- grid?.clear();grid=null;mesh?.close();mesh=null;
+ closeCamera(false);grid?.clear();grid=null;mesh?.close();mesh=null;
  screen?.close();screen=null;mic?.close();mic=null;talking=false;
  native?.stop().catch(()=>{});controls();$('dialog').close();
 }
@@ -204,6 +215,10 @@ function message(m){
   for(const id of selected)if(!users.some(u=>u.id===id&&u.screen&&u.active))selected.delete(id);
   txt('mode',locked?'Sala trancada':m.name|| (lan?'Rede local':local?'Teste local':'Sala privada'));
   if(self?.screen&&!users.find(u=>u.id===me)?.screen)endCapture(false);
+  const current=users.find(u=>u.id===me);
+  if(current?.mask&1){microphoneRequest?.abort();if(mic)silence(false)}
+  if(current?.mask&2){captureRequest?.abort();if(screen)endCapture(false)}
+  if(current?.mask&4)closeCamera(false);
   mesh.sync(users);update();redraw();break;
  }
  case 'watch':case 'view':{
@@ -286,6 +301,8 @@ $('resolution').onchange=()=>{prefs.height=Number($('resolution').value);adjust(
 $('fps').onchange=()=>{prefs.fps=Number($('fps').value);adjust()};
 $('options').onclick=async()=>{
  panel('settings');presets();
+ $('bitrate').value=prefs.bitrate;$('bitrate').onchange=()=>{prefs.bitrate=Math.max(0,Math.min(100,+$('bitrate').value));adjust()};
+ $('lowData').checked=prefs.lowData;$('lowData').onchange=()=>{prefs.lowData=$('lowData').checked;adjust()};
  for(const k of ['noise','echo','autoGain']){
   $(k).checked=prefs[k];$(k).onchange=()=>{prefs[k]=$(k).checked;save()};
  }
@@ -335,8 +352,9 @@ async function optionsAudio(){
  }catch{txt('pickError','Não foi possível consultar as entradas de áudio. Use uma fonte virtual ou compartilhe sem áudio.')}
 }
 $('audioMode').onchange=optionsAudio;
-$('share').onclick=async()=>{
- if(screen){endCapture();return}
+$('share').onclick=()=>screen?endCapture():selectSource();
+$('swap').onclick=()=>selectSource();
+async function selectSource(){
  if(choosing)return;
  if(!navigator.mediaDevices?.getDisplayMedia)return toast('Este dispositivo não oferece captura de tela.');
  const sources=++sourceVersion;selectedIndex=-1;$('go').disabled=!!native;
@@ -362,7 +380,7 @@ $('share').onclick=async()=>{
  try{
   const items=await native.sources();
   if(sources!==sourceVersion)return;
-  if(!$('dialog').open||$('picker').hidden){native.stop();return}
+  if(!$('dialog').open||$('picker').hidden){if(!screen)native.stop();return}
   txt('pickText',items.length?'Selecione um monitor, uma janela ou um jogo. Para transmitir só uma aba, entre pelo navegador.':'Nenhuma fonte encontrada. Confira as permissões de captura do sistema.');
   for(const item of items){
    const b=el('button','source');b.title=item.name;
@@ -374,7 +392,7 @@ $('share').onclick=async()=>{
  }catch{txt('pickError','O sistema não liberou as fontes de captura. Confira a permissão para gravar a tela.')}
 };
 $('go').onclick=async()=>{
- if(choosing||screen)return;
+ if(choosing)return;const old=screen;
  const choice=$('audioMode').value,mode=choice==='omit'?'mix':choice;
  const ids=[...$('apps').querySelectorAll(choice==='omit'?'input:not(:checked)':'input:checked')].map(x=>Number(x.value));
  if(choice==='omit'&&!ids.length)return txt('pickError','Nenhuma fonte restante. Desmarque uma que queira enviar ou selecione Sem áudio.');
@@ -385,9 +403,13 @@ $('go').onclick=async()=>{
  $('dialog').close();
  try{
   const whole=platform==='linux'&&mode==='system';
-  const result=await capture({index:selectedIndex,mode:whole?'mix':mode,ids:whole?[-2]:ids,device,surface:mode==='tab'?'browser':'window'},()=>endCapture(),toast,captureRequest.signal,controls);
+  let result;result=await capture({index:selectedIndex,mode:whole?'mix':mode,ids:whole?[-2]:ids,device,surface:mode==='tab'?'browser':'window'},()=>{if(screen===result)endCapture()},toast,captureRequest.signal,controls);
   if(closed||generation!==epoch){result.close();return}
-  screen=result;send({t:'share',on:true});update();
+  if(old){
+   try{await mesh.switchScreen(result)}catch(e){result.close();throw e}
+   if(generation!==epoch||closed||old!==screen){result.close();return}
+  }
+  screen=result;old?.close();if(!old)send({t:'share',on:true});update();redraw();
  }catch(e){if(generation===epoch&&!closed)toast(report(e))}finally{choosing=false;captureRequest=null;controls();$('sources').replaceChildren()}
 };
 async function init(){

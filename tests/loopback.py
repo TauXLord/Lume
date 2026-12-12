@@ -190,6 +190,9 @@ async def test():
         print('PASS rotation, 6 reconnects including host, 6 token replays denied')
         await media(users,[(1280,720,30)]+[(640,360,15)]*(streams-1))
         await media(users,[(1920,1080,60)])
+        if '--uhd' in sys.argv:
+            await media(users,[(2560,1440,15)])
+            await media(users,[(3840,2160,15)])
         await asyncio.sleep(max(0,duration_target-(now()-start)))
         await chats(batch,batch)
         sample.cancel()

@@ -10,9 +10,9 @@ const win32=process.platform==='win32',mac=process.platform==='darwin';
 const root=app.isPackaged?process.resourcesPath:path.join(__dirname,'runtime');
 const exe=path.join(root,'bin','lume'+(win32?'.exe':''));
 let audioTicket, audioEpoch=0, sourceRequest=0, soundRequest=0;
-let win,core,base='',lan=null,pick=null,choices=[],playing=[],jobs=[];
+let win,core,base='',lan=null,pick=null,choices=[],playing=[],jobs=new Map();
 const ipOK=x=>require('node:net').isIPv4(x)&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x);
-function stop(){audioEpoch++;sourceRequest++;soundRequest++;audioTicket=null;for(const close of jobs)close();jobs=[];playing=[];pick=null;choices=[]}
+function stop(){audioEpoch++;sourceRequest++;soundRequest++;audioTicket=null;for(const list of jobs.values())for(const close of list)close();jobs.clear();playing=[];pick=null;choices=[]}
 function end(){stop();core?.stdin?.end();core=null}
 function local(url){try{return new URL(url).origin===base}catch{return false}}
 function trusted(wc){return !!win&&!win.isDestroyed()&&wc===win.webContents&&local(wc.getURL())}
@@ -101,9 +101,10 @@ function register(){
   }
   pick={src,mode,ids,until:Date.now()+15000};choices=[];return true;
  });
- handle('audio',async(ids,mode)=>{
+ handle('stopMix',id=>{for(const close of jobs.get(id)||[])close();jobs.delete(id)});
+ handle('audio',async(ids,mode,group)=>{
   const ticket=audioTicket;audioTicket=null;
-  if(!ticket||mode!==ticket.mode||Date.now()>ticket.until||!Array.isArray(ids)||ids.length!==ticket.ids.length||ids.some((n,i)=>n!==ticket.ids[i]))throw Error('Seleção expirada');
+  if(typeof group!=='string'||group.length!==36||jobs.size>=2||jobs.has(group)||!ticket||mode!==ticket.mode||Date.now()>ticket.until||!Array.isArray(ids)||ids.length!==ticket.ids.length||ids.some((n,i)=>n!==ticket.ids[i]))throw Error('Seleção expirada');
   const generation=audioEpoch;
   const whole=process.platform==='linux'&&mode==='mix'&&ids.length===1&&ids[0]===-2;
   const monitor=whole?await streams.monitor():null;
@@ -117,8 +118,8 @@ function register(){
    return item;
   });
   if(mode==='exclude'&&(!win32||items.length!==1))throw Error('Exclusão indisponível');
-  const tell=(id,data)=>{if(generation===audioEpoch&&win&&!win.isDestroyed())win.webContents.send('pcm',id,data)};
-  jobs=items.map(x=>streams.open(exe,x,mode==='exclude',tell,id=>tell(id,null)));
+  const tell=(id,data)=>{if(generation===audioEpoch&&win&&!win.isDestroyed())win.webContents.send('pcm',group,id,data)};
+  jobs.set(group,items.map(x=>streams.open(exe,x,mode==='exclude',tell,id=>tell(id,null))));
  });
  handle('indicator',(screen,mic)=>{
   const label=(screen==='sound'?' • TELA COM ÁUDIO':screen?' • TELA SEM ÁUDIO':'')+(mic?' • MICROFONE LIGADO':'');
@@ -133,11 +134,11 @@ function configure(s){
  s.setPermissionRequestHandler(async(wc,p,done,d)=>{
   if(!trusted(wc)||d.isMainFrame===false||d.requestingUrl&&!local(d.requestingUrl))return done(false);
   if(p==='media'){
-   if(!d.mediaTypes?.includes('audio')||d.mediaTypes.includes('video'))return done(false);
+   const camera=d.mediaTypes?.includes('video');if(d.mediaTypes?.length!==1||(!camera&&!d.mediaTypes.includes('audio')))return done(false);
    try{
-    const {response}=await dialog.showMessageBox(win,{type:'question',title:'Lume',message:'Permitir a entrada de áudio selecionada?',detail:'O som será enviado à sala enquanto a captura estiver ligada.',buttons:['Cancelar','Permitir áudio'],defaultId:0,cancelId:0});
+    const {response}=await dialog.showMessageBox(win,{type:'question',title:'Lume',message:camera?'Permitir a câmera para prévia?':'Permitir a entrada de áudio selecionada?',detail:camera?'O vídeo só será enviado depois da confirmação.':'O som será enviado à sala enquanto a captura estiver ligada.',buttons:['Cancelar',camera?'Permitir vídeo':'Permitir áudio'],defaultId:0,cancelId:0});
     if(response!==1)return done(false);
-    if(mac)return done(await systemPreferences.askForMediaAccess('microphone'));
+    if(mac)return done(await systemPreferences.askForMediaAccess(camera?'camera':'microphone'));
     return done(true);
    }catch{return done(false)}
   }

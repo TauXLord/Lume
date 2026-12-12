@@ -65,17 +65,33 @@ async function run(){
   console.log('OK • senhas distintas, código, fila, aprovação, chat');
   const ap=a.mesh.peers.get(b.id),bp=b.mesh.peers.get(a.id);
   {
-    await waitFor(()=>ap.pc.remoteDescription&&bp.pc.remoteDescription,'Negociação SDP');
-    assert.deepEqual(ap.pc.getTransceivers().map(t=>t.receiver.track.kind),['video','audio','audio']);
-    assert.deepEqual(bp.pc.getTransceivers().map(t=>t.receiver.track.kind),['video','audio','audio']);
+    await waitFor(()=>ap.pc.remoteDescription&&bp.pc.remoteDescription&&ap.camera.getVideoTracks().length&&bp.camera.getVideoTracks().length,'Negociação SDP');
+    assert.deepEqual(ap.pc.getTransceivers().map(t=>t.receiver.track.kind),['video','audio','audio','video']);
+    assert.deepEqual(bp.pc.getTransceivers().map(t=>t.receiver.track.kind),['video','audio','audio','video']);
     for(const p of [ap,bp]){
       assert.equal(p.pc.signalingState,'stable');
+      assert.equal(p.camera.getVideoTracks().length,1);
       assert.equal(p.video.getVideoTracks().length,1);
       assert.equal(p.video.getAudioTracks().length,0);
       assert.equal(p.sound.srcObject.getAudioTracks().length,1);
       assert.equal(p.audio.srcObject.getAudioTracks().length,1);
     }
-    console.log('OK • oferta, resposta e 3 faixas de mídia em cada lado');
+    console.log('OK • oferta, resposta e 4 faixas de mídia em cada lado');
+    const source=new rtc.nonstandard.RTCVideoSource();
+    const [first,next,camera]=Array.from({length:3},()=>source.createTrack());
+    a.mesh.outbound.set(b.id,2);
+    a.mesh.update([first,null,null,camera]);
+    await waitFor(()=>ap.pc.getTransceivers()[3].sender.track===camera,'Câmera simultânea');
+    const before=ap.pc.localDescription.sdp;
+    await a.mesh.switchScreen({track:next,audio:null});
+    assert.equal(ap.pc.getTransceivers()[0].sender.track,next);
+    assert.equal(ap.pc.localDescription.sdp,before);
+    assert.equal(ap.pc.getTransceivers()[3].sender.track,camera);
+    const ended=source.createTrack();ended.stop();
+    await assert.rejects(a.mesh.switchScreen({track:ended,audio:null}));
+    assert.equal(ap.pc.getTransceivers()[0].sender.track,next);
+    for(const t of [first,next,camera])t.stop();
+    console.log('OK • câmera simultânea, troca sem nova oferta, rollback');
     a.mesh.close();b.mesh.close();a.send({t:'leave'});await once(child,'exit');return;
   }
  }
