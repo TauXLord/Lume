@@ -32,6 +32,7 @@ function invite(url){
 app.on('open-url',(event,url)=>{event.preventDefault();invite(url)});
 app.on('second-instance',(_,argv)=>invite(argv.find(a=>a.startsWith('lume://join/'))));
 function register(){
+ require('./updater.cjs').register({app,shell:require('electron').shell,dialog,handle,window:()=>win});
  handle('pending',()=>{const value=pending;pending=null;return value});
  const directory=process.env.LUME_DIRECTORY||'';
  const vault=path.join(app.getPath('userData'),'sessao-v3');

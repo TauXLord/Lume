@@ -176,6 +176,7 @@
  <div class="brand"><img width="36" height="36" src="/lume.svg" alt="">Lume</div>
  <div id="roominfo" class="row" hidden><span class="tag" id="mode"></span><span id="timer"></span></div>
  <div class="grow"></div>
+ <button class="icon" id="versions" hidden title="Atualizações" aria-label="Atualizações"><svg class="ico"><use href="#i-refresh-cw"/></svg></button>
  <button class="flat" id="help" title="Ajuda"><svg class="ico" aria-hidden="true"><use href="#i-circle-help"/></svg><span>Ajuda</span></button>
  <button class="secondary small" id="access" hidden>Conta</button>
  <button class="flat" id="profile" title="Meu perfil"><svg class="ico" aria-hidden="true"><use href="#i-circle-user-round"/></svg><span>Meu perfil</span></button>
@@ -323,6 +324,17 @@
   <button class="secondary full" id="testVideo">Ver prévia</button>
   <button class="primary full" id="publishVideo" disabled>Enviar vídeo à sala</button>
   <button class="danger full" id="stopVideo">Desligar câmera</button>
+ </section>
+ <section id="updatePanel" hidden>
+  <h2>Atualizações</h2>
+  <p>Versão 2.0.0-beta.3 · GitHub Releases</p>
+  <label for="channel">Canal</label><select id="channel"><option value="stable">Estável</option><option value="beta">Beta</option></select>
+  <label class="check"><input type="checkbox" id="automatic"> Baixar atualizações automaticamente</label>
+  <p class="fine">A instalação exige sua confirmação fora da chamada.</p>
+  <button id="checkNow" class="secondary full">Verificar agora</button>
+  <p id="updateStatus" role="status"></p><progress id="downloadProgress" max="100" hidden></progress><pre id="changes"></pre>
+  <button id="download" class="primary full" hidden>Baixar e verificar</button>
+  <button id="installUpdate" class="primary full" hidden>Abrir instalador</button>
  </section>
  <section id="sounds" hidden>
   <h2>Efeitos sonoros</h2><p class="fine">Os alertas ficam em silêncio em Não Perturbe e ao compartilhar áudio.</p>

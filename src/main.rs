@@ -230,6 +230,10 @@ fn routes(server: Arc<Server>, admin: bool) -> Router {
             asset!("effects.js", "text/javascript; charset=utf-8"),
         )
         .route(
+            "/updates.js",
+            asset!("updates.js", "text/javascript; charset=utf-8"),
+        )
+        .route(
             "/summary",
             get(|State(e): State<Endpoint>| async move {
                 axum::Json(

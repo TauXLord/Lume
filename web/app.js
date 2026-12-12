@@ -1,3 +1,4 @@
+import {updates} from './updates.js';
 import {effects,cue} from './effects.js';
 import {diagnostics,warning} from './diagnostics.js';
 import {cameraControls} from './camera.js';
@@ -25,6 +26,7 @@ function status(title,reason,pin=''){
  show('pin',!!pin);show('cancel',!!pin);txt('pin',pin);show('restart',closed&&!!(native||window.mobileLume));
 }
 function error(msg){
+ native?.call(false);
  show('status',false);show('start');show('error');txt('error',msg);
  $('online').disabled=false;
 }
@@ -175,7 +177,7 @@ function cleanup(){
  native?.stop().catch(()=>{});controls();$('dialog').close();
 }
 function finish(reason){
- if(closed)return;closed=true;clearTimeout(nextAttempt);clearTimeout(timeout);
+ if(closed)return;closed=true;native?.call(false);clearTimeout(nextAttempt);clearTimeout(timeout);
  send({t:'leave'});ws?.close();cleanup();sessionToken='';currentInvite='';$('link').value='';
  $('messages').replaceChildren();$('roster').replaceChildren();$('queue').replaceChildren();
  show('invite',false);show('roominfo',false);show('toast',false);
@@ -287,7 +289,7 @@ $('start').onsubmit=async e=>{
    hello.friends=ids('friend');hello.blocked=ids('blocked');
   }
   if(host&&!['local','online'].includes(route))hello.lan=route;
-  $('online').disabled=true;show('error',false);
+  await native?.call(true);$('online').disabled=true;show('error',false);
   status(host?'Abrindo a sala…':'Enviando pedido…',hello.online?'Criando um link temporário. Isso pode levar alguns segundos.':'Conectando ao Lume.');
   connect();
  }catch(err){error(report(err))}
@@ -420,7 +422,7 @@ $('go').onclick=async()=>{
  }catch(e){if(generation===epoch&&!closed)toast(report(e))}finally{choosing=false;captureRequest=null;controls();$('sources').replaceChildren()}
 };
 async function init(){
- await load();setupAdmin(send);await identity(localKey,()=>!!ws&&ws.readyState<2);effects(()=>!!screen?.audio||choosing&&!screen);diagnostics(()=>mesh);$('name').value=prefs.name;
+ await load();updates();setupAdmin(send);await identity(localKey,()=>!!ws&&ws.readyState<2);effects(()=>!!screen?.audio||choosing&&!screen);diagnostics(()=>mesh);$('name').value=prefs.name;
  if(!window.isSecureContext||!window.RTCPeerConnection)return status('WebRTC indisponível','Abra o aplicativo ou use um navegador compatível com WebRTC.');
  if(window.mobileLume){
   show('notificationsRow');$('notifications').checked=prefs.notifications;

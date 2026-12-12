@@ -1,5 +1,5 @@
 """Package one desktop app. Use a clean Electron distribution, preserving symlinks."""
-import argparse, shutil, plistlib, subprocess, hashlib, re
+import os, argparse, shutil, plistlib, subprocess, hashlib, re
 from pathlib import Path
 src=Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser()
@@ -33,8 +33,11 @@ else:
 (res/'default_app.asar').unlink(missing_ok=True)
 (res/'app').mkdir()
 (res/'bin').mkdir()
-for f in ['package.json','main.cjs','preload.cjs','streams.cjs','icon.png']:
+for f in ['package.json','main.cjs','preload.cjs','streams.cjs','updater.cjs','icon.png']:
     shutil.copy2(src/'desktop'/f,res/'app'/f)
+shutil.copytree(src/'desktop/node_modules/semver', res/'app/node_modules/semver')
+if os.environ.get('LUME_UPDATE_PUBLIC_KEY'):
+    (res/'app/updates.pub').write_text(os.environ['LUME_UPDATE_PUBLIC_KEY'])
 for binary,name in [(args.rust,'lume'),(args.tunnel,'cloudflared')]:
     p=res/'bin'/(name+suffix)
     shutil.copy2(binary,p)
