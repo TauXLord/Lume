@@ -1,3 +1,4 @@
+mod accounts;
 mod lan;
 mod room;
 #[cfg(windows)]
@@ -32,6 +33,7 @@ use tokio::{
 };
 
 struct Server {
+    directory: accounts::Directory,
     key: String,
     host_origin: String,
     guest_port: u16,
@@ -192,6 +194,10 @@ fn routes(server: Arc<Server>, admin: bool) -> Router {
         .route(
             "/capture.js",
             asset!("capture.js", "text/javascript; charset=utf-8"),
+        )
+        .route(
+            "/account",
+            axum::routing::post(accounts::local).layer(axum::extract::DefaultBodyLimit::max(32768)),
         )
         .route("/ws", get(upgrade))
         .layer(middleware::from_fn_with_state(e.clone(), guard))
@@ -407,6 +413,12 @@ fn launch(url: &str) -> bool {
 }
 #[tokio::main(worker_threads = 2)]
 async fn main() -> std::io::Result<()> {
+    if std::env::args().any(|a| a == "--directory") {
+        return accounts::serve().await;
+    }
+    if std::env::args().any(|a| a == "--backup") {
+        return accounts::backup().map_err(std::io::Error::other);
+    }
     #[cfg(windows)]
     {
         let args: Vec<_> = std::env::args().collect();
@@ -420,6 +432,7 @@ async fn main() -> std::io::Result<()> {
     let local = TcpListener::bind("127.0.0.1:0").await?;
     let guests = TcpListener::bind("127.0.0.1:0").await?;
     let s = Arc::new(Server {
+        directory: accounts::Directory::new(),
         key: secret(),
         host_origin: format!("http://{}", local.local_addr()?),
         guest_port: guests.local_addr()?.port(),

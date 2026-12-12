@@ -24,3 +24,4 @@ turn.conf
 Thumbs.db
 .idea/
 .vscode/
+*.sqlite3*
