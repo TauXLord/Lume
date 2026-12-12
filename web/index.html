@@ -174,7 +174,7 @@
 </symbol><symbol id="i-phone" viewBox="0 0 24 24"><path d="M6 2h12v20H6z M11 19h2"/></symbol><symbol id="i-tablet" viewBox="0 0 24 24"><path d="M4 2h16v20H4z M11 19h2"/></symbol><symbol id="i-browser" viewBox="0 0 24 24"><path d="M2 4h20v16H2z M2 9h20 M6 6h1"/></symbol><symbol id="i-desktop" viewBox="0 0 24 24"><path d="M2 3h20v14H2z M12 17v4 M6 21h12"/></symbol><symbol id="i-multiple" viewBox="0 0 24 24"><path d="M12 17H2V4h17v4 M15 10h7v12h-7z M6 21h5"/></symbol><symbol id="i-laptop" viewBox="0 0 24 24"><path d="M4 4h16v13H4z M2 20h20"/></symbol><symbol id="i-camera" viewBox="0 0 24 24"><path d="M2 5h13v14H2z M15 10l7-4v12l-7-4"/></symbol></svg>
 <header>
  <div class="brand"><img width="36" height="36" src="/lume.svg" alt="">Lume</div>
- <div id="roominfo" class="row" hidden><span class="tag" id="mode"></span><span id="timer"></span></div>
+ <div id="roominfo" class="row" hidden><img id="roomIcon" width="32" height="32" hidden alt=""><span class="tag" id="mode"></span><span id="timer"></span></div>
  <div class="grow"></div>
  <button class="icon" id="versions" hidden title="Atualizações" aria-label="Atualizações"><svg class="ico"><use href="#i-refresh-cw"/></svg></button>
  <button class="flat" id="help" title="Ajuda"><svg class="ico" aria-hidden="true"><use href="#i-circle-help"/></svg><span>Ajuda</span></button>
@@ -256,7 +256,7 @@
   <label for="roomLimit">Participantes</label><input id="roomLimit" type="number" min="2">
   <label for="roomMode">Entrada</label><select id="roomMode">
    <option value="approval">Aprovação manual</option><option value="friends">Amigos do anfitrião entram direto</option>
-   <option value="auto">Automática com link válido</option><option value="invite">Por convite válido</option>
+   <option value="auto">Automática com link válido</option><option value="invite">Convite e conta obrigatórios</option>
    <option value="restricted">Somente contas com cargo atribuído</option>
   </select>
   <p class="fine">A alteração cancela os pedidos pendentes. Atribua cargos pelo perfil das pessoas.</p>

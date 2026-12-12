@@ -108,4 +108,6 @@ await edit(
   /CURRENT_PROJECT_VERSION = 1;/g,
   'CURRENT_PROJECT_VERSION = 3;',
 );
+await edit(xml,'<manifest xmlns:android=', '<manifest xmlns:tools="http://schemas.android.com/tools" xmlns:android=');
+await insert(xml,'</manifest>','android.permission.SCHEDULE_EXACT_ALARM','    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove"/>');
 cap('sync');

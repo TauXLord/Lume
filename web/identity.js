@@ -48,12 +48,14 @@ async function api(op, data = {}) {
         headers: { 'Content-Type': 'application/json', 'X-Lume': key },
         body: JSON.stringify(body),
       }).then((r) => r.json());
-  if (out.expired) await forget();
+  if (out.expired) {await forget(); window.dispatchEvent(new Event('sessionexpired'))}
   if (out.error) throw Error(out.error);
   return out;
 }
 async function forget() {
   account = null;
+  Object.assign(prefs,{user:'',name:'',avatar:'',bio:'',note:'',status:'online'});
+  $('name').value='';save(true);
   token = '';
   txt('access', 'Conta');
   $('recoveryKey').value = '';

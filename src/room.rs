@@ -351,6 +351,7 @@ impl Room {
         }
         self.policy = next;
         self.refresh();
+        self.publish_policy();
         self.roster();
         self.queue();
     }
@@ -386,6 +387,10 @@ impl Room {
     fn welcome(&self, id: u32) {
         let me = &self.users[&id];
         me.send(json!({"t":"welcome","id":id,"resume":me.token,"local":self.origin.starts_with("http://"),"lan":self.pin.is_some(),"limit":self.limit,"ice":self.ice}));
+        me.send(json!({"t":"roomImage","image":self.policy.image}));
+        if me.role >= 3 {
+            me.send(json!({"t":"policy","bans":self.policy.bans,"max":self.max,"image":self.policy.image}));
+        }
         for (&pid, u) in &self.users {
             if !u.username.is_empty() {
                 me.send(u.profile(pid))
@@ -408,6 +413,9 @@ impl Room {
     fn roster(&self) {
         let users:Vec<_>=self.users.iter().map(|(&id,u)|json!({"id":id,"name":u.name,"mic":u.mic,"screen":u.screen,"camera":u.camera,"uid":u.uid,"mask":u.mask,"role":u.role,"active":u.tx.is_some(),"rev":u.rev})).collect();
         self.all(json!({"t":"state","locked":self.locked,"users":users,"limit":self.limit,"mode":self.policy.mode,"name":self.policy.name}));
+    }
+    fn publish_policy(&self) {
+        self.all(json!({"t":"roomImage","image":self.policy.image}));
         self.managers(
             3,
             json!({"t":"policy","bans":self.policy.bans,"max":self.max,"image":self.policy.image}),
@@ -457,10 +465,11 @@ impl Room {
         {
             return Err("Acesso recusado ou conta já presente.");
         }
-        let authorized = self.policy.roles.contains_key(&uid);
+        let authorized = self.policy.roles.get(&uid).is_some_and(|r| *r >= 1);
         let auto = match self.policy.mode {
             Mode::Restricted if !authorized => return Err("Acesso restrito."),
             Mode::Friends => self.friends.contains(&uid),
+            Mode::Invite if uid.is_empty() => return Err("Este convite exige uma conta."),
             Mode::Approval => false,
             _ => true,
         };
@@ -504,6 +513,9 @@ impl Room {
         self.users.insert(id, p);
         self.welcome(id);
         self.roster();
+        if self.users[&id].role >= 2 {
+            self.queue()
+        }
         if self.users[&id].role >= 3 {
             self.invite()
         }
@@ -773,10 +785,9 @@ impl Room {
                 let mut next = self.policy.clone();
                 next.locked = on;
                 self.commit(from, next);
-                if on {
+                if self.locked {
                     self.clear_queue()
                 }
-                self.roster()
             }
             Event::Stop { id } if self.manage(from, id) => self.stop(id),
             Event::Watch { to, level }

@@ -1,6 +1,7 @@
 name: Testes do Lume
 on:
   pull_request:
+    paths-ignore: ['**.md', 'docs/**']
   push:
     branches: [main]
   workflow_call:

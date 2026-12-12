@@ -128,8 +128,8 @@ function register(){
   const tell=(id,data)=>{if(generation===audioEpoch&&win&&!win.isDestroyed())win.webContents.send('pcm',group,id,data)};
   jobs.set(group,items.map(x=>streams.open(exe,x,mode==='exclude',tell,id=>tell(id,null))));
  });
- handle('indicator',(screen,mic)=>{
-  const label=(screen==='sound'?' • TELA COM ÁUDIO':screen?' • TELA SEM ÁUDIO':'')+(mic?' • MICROFONE LIGADO':'');
+ handle('indicator',(screen,mic,camera)=>{
+  const label=(screen==='sound'?' • TELA COM ÁUDIO':screen?' • TELA SEM ÁUDIO':'')+(mic?' • MICROFONE LIGADO':'')+(camera?' • CÂMERA LIGADA':'');
   win.setTitle('Lume'+label);
   if(process.platform!=='linux')win.setProgressBar(screen?1:-1);
  });

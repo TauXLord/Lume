@@ -1,5 +1,14 @@
 name: Pacotes de teste e rascunho assinado
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/packages.yml'
+      - 'src/**'
+      - 'desktop/**'
+      - 'scripts/**'
+      - 'web/**'
+      - 'mobile/**'
+      - 'Cargo.*'
   workflow_dispatch:
     inputs:
       draft:
@@ -10,9 +19,9 @@ permissions:
   contents: read
 jobs:
   tests:
+    if: github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/ci.yml
   apple:
-    needs: tests
     runs-on: macos-15
     timeout-minutes: 35
     steps:
@@ -23,7 +32,6 @@ jobs:
       - run: npm ci --prefix mobile && npm --prefix mobile run prepare:mobile
       - run: xcodebuild -project mobile/ios/App/App.xcodeproj -scheme App -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
   desktop:
-    needs: tests
     strategy:
       fail-fast: false
       matrix:
@@ -58,7 +66,7 @@ jobs:
           path: dist/Lume-*
           if-no-files-found: error
   draft:
-    needs: [desktop, apple]
+    needs: [desktop, apple, tests]
     if: inputs.draft && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     environment: beta

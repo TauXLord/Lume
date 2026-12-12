@@ -35,8 +35,7 @@ export function setupAdmin(dispatch) {
       !Number.isInteger(limit) ||
       limit < Math.max(2, state.users.length) ||
       limit > policy.max ||
-      !/^[/\p{L}\p{N} ._'-]{1,26}$/u.test(name) ||
-      name.includes('/')
+      !/^[\p{L}\p{N} ._'-]{1,26}$/u.test(name)
     )
       return ($('adminError').textContent =
         'Confira o nome e a capacidade da sala.');

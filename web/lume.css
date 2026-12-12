@@ -196,3 +196,7 @@ details{margin-top:18px}summary,a{color:var(--mint);cursor:pointer}summary{font-
 }
 :root[data-motion=none] *{animation:none!important;transition:none!important}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+#roomIcon{border-radius:10px}
+@media(max-width:425px){header:has(#invite:not([hidden])) .brand{font-size:0;gap:0}#access{max-width:74px}}
+@media(min-width:581px) and (max-width:850px){#roominfo #timer,#roomIcon{display:none}#mode{max-width:92px}}

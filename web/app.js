@@ -38,8 +38,8 @@ function changeRole(create){
  host=create;show('joinTabs',!!localKey);show('createFields',create);show('joinFields',!create&&!invited);
  $('createTab').classList.toggle('selected',create);$('joinTab').classList.toggle('selected',!create);
  txt('action',create?'Criar sala':'Pedir para entrar');show('error',false);
- if(!create)txt('explain','Aguarde a aprovação do anfitrião. Participantes podem ver seu IP em conexões diretas.');
- else if($('route').value==='online')txt('explain','Um link temporário da Cloudflare conecta os convidados. Você aprova cada entrada.');
+ if(!create)txt('explain','A sala pode exigir aprovação. Participantes podem ver seu IP em conexões diretas.');
+ else if($('route').value==='online')txt('explain','Um link temporário da Cloudflare conecta os convidados. A entrada segue a política da sala.');
  else if($('route').value==='local')txt('explain','Para testar, abra o convite em outra aba deste computador.');
  else txt('explain','A sala usará o endereço local escolhido. Compartilhe o código apenas com amigos na mesma rede.');
 }
@@ -145,7 +145,7 @@ function controls(){
  const sound=screen?.audio?.readyState==='live';
  show('sending',!!screen);
  if(screen)txt('sending',sound?'Tela com áudio':'Tela sem áudio');
- native?.indicator(sound?'sound':!!screen,!!mic).catch(()=>{});
+ native?.indicator(sound?'sound':!!screen,!!mic,!!camera).catch(()=>{});
 }
 function update(){
  const self=users.find(u=>u.id===me);
@@ -192,6 +192,7 @@ function message(m){
  switch(m.t){
  case 'challenge':
   proof(m.challenge,endpoint).then(data=>{if(ws?.readyState===1&&!closed)send({...hello,...data})}).catch(()=>{ws?.close();error('Não foi possível validar sua conta. Entre novamente.')});break;
+ case 'roomImage':show('roomIcon',!!m.image);if(m.image)$('roomIcon').src=m.image;break;
  case 'policy':configure(m,me);break;
  case 'erase':for(const item of $('messages').children)if(item.dataset.message===String(m.message))item.remove();break;
  case 'pending':status('Aguardando aprovação','Confirme o código com o anfitrião. O pedido vale por dois minutos.',m.pin);break;
@@ -284,6 +285,7 @@ $('start').onsubmit=async e=>{
   save(true);endpoint=target.origin;
   const route=$('route').value;
   hello={name,key:target.key,online:host&&route==='online'};
+  if(account)await syncProfile();
   if(host&&account){
    const ids=state=>account.friends.filter(f=>f.state===state).slice(0,250).map(f=>f.id);
    hello.friends=ids('friend');hello.blocked=ids('blocked');
@@ -294,6 +296,7 @@ $('start').onsubmit=async e=>{
   connect();
  }catch(err){error(report(err))}
 };
+window.addEventListener('sessionexpired',()=>{if(ws&&ws.readyState<2)finish('A sessão da conta foi revogada ou expirou.')});
 window.addEventListener('pagehide',()=>{if(!closed){send({t:'leave'});cleanup();ws?.close()}});
 window.addEventListener('storagefail',()=>toast('Não foi possível salvar as preferências neste dispositivo.'));
 function presets(){
@@ -416,7 +419,7 @@ $('go').onclick=async()=>{
   if(closed||generation!==epoch){result.close();return}
   if(old){
    try{await mesh.switchScreen(result)}catch(e){result.close();throw e}
-   if(generation!==epoch||closed||old!==screen){result.close();return}
+   if(generation!==epoch||closed||old!==screen||result.track.readyState!=='live'){result.close();return}
   }
   screen=result;old?.close();if(!old){send({t:'share',on:true});cue('shareOn')};update();redraw();
  }catch(e){if(generation===epoch&&!closed)toast(report(e))}finally{choosing=false;captureRequest=null;controls();$('sources').replaceChildren()}
