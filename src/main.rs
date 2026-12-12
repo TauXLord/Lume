@@ -1,5 +1,6 @@
 mod accounts;
 mod lan;
+mod policy;
 mod room;
 #[cfg(windows)]
 mod system_audio;
@@ -54,6 +55,14 @@ struct Hello {
     name: String,
     key: String,
     #[serde(default)]
+    uid: String,
+    #[serde(default)]
+    proof: String,
+    #[serde(default)]
+    friends: Vec<String>,
+    #[serde(default)]
+    blocked: Vec<String>,
+    #[serde(default)]
     online: bool,
     #[serde(default)]
     lan: Option<std::net::Ipv4Addr>,
@@ -97,7 +106,7 @@ async fn guard(State(e): State<Endpoint>, req: axum::extract::Request, next: Nex
         ("x-content-type-options", "nosniff"),
         (
             "permissions-policy",
-            "camera=(), microphone=(self), display-capture=(self), geolocation=()",
+            "camera=(self), microphone=(self), display-capture=(self), geolocation=()",
         ),
         ("cross-origin-resource-policy", "same-origin"),
     ] {
@@ -199,6 +208,20 @@ fn routes(server: Arc<Server>, admin: bool) -> Router {
             "/account",
             axum::routing::post(accounts::local).layer(axum::extract::DefaultBodyLimit::max(32768)),
         )
+        .route(
+            "/summary",
+            get(|State(e): State<Endpoint>| async move {
+                axum::Json(
+                    e.server
+                        .room
+                        .lock()
+                        .unwrap()
+                        .as_ref()
+                        .map(|r| r.summary())
+                        .unwrap_or(Value::Null),
+                )
+            }),
+        )
         .route("/ws", get(upgrade))
         .layer(middleware::from_fn_with_state(e.clone(), guard))
         .with_state(e)
@@ -244,9 +267,40 @@ async fn session(e: Endpoint, mut ws: WebSocket) {
     let Ok(Some(Ok(Message::Text(msg)))) = timeout(Duration::from_secs(8), ws.recv()).await else {
         return;
     };
+    let mut challenge = String::new();
+    let msg = if msg.as_str() == "identify" {
+        challenge = format!(
+            "lume-join-v1|{}|{}",
+            origin_for(&e).unwrap_or_default(),
+            secret()
+        );
+        if ws
+            .send(Message::Text(
+                json!({"t":"challenge","challenge":challenge})
+                    .to_string()
+                    .into(),
+            ))
+            .await
+            .is_err()
+        {
+            return;
+        }
+        let Ok(Some(Ok(Message::Text(next)))) = timeout(Duration::from_secs(15), ws.recv()).await
+        else {
+            return;
+        };
+        next
+    } else {
+        msg
+    };
     let Ok(hello) = serde_json::from_str::<Hello>(&msg) else {
         return;
     };
+    if !hello.uid.is_empty()
+        && (challenge.is_empty() || !accounts::verify(&hello.uid, &hello.proof, &challenge))
+    {
+        return reject(&mut ws, "Assinatura da conta inválida.").await;
+    }
     let Some(name) = clean_name(&hello.name) else {
         return reject(
             &mut ws,
@@ -306,7 +360,7 @@ async fn session(e: Endpoint, mut ws: WebSocket) {
         } else {
             format!("http://127.0.0.1:{}", server.guest_port)
         };
-        *server.room.lock().unwrap() = Some(Room::new(
+        let mut room = Room::new(
             name,
             tx,
             origin,
@@ -316,7 +370,12 @@ async fn session(e: Endpoint, mut ws: WebSocket) {
             ),
             pin,
             server.limit,
-        ));
+        );
+        if !room.setup(hello.uid, hello.friends, hello.blocked) {
+            server.active.store(false, Ordering::SeqCst);
+            return reject(&mut ws, "Não foi possível recuperar as permissões da sala.").await;
+        }
+        *server.room.lock().unwrap() = Some(room);
         Ok((0, 0))
     } else {
         server
@@ -325,7 +384,7 @@ async fn session(e: Endpoint, mut ws: WebSocket) {
             .unwrap()
             .as_mut()
             .ok_or("Sala encerrada.")
-            .and_then(|r| r.request(&hello.key, name, tx))
+            .and_then(|r| r.join(&hello.key, name, tx, hello.uid))
     };
     let (id, rev) = match connection {
         Ok(v) => v,
@@ -449,7 +508,7 @@ async fn main() -> std::io::Result<()> {
     let owner = routes(s.clone(), true);
     let visitors = routes(s.clone(), false);
     println!(
-        "Lume 2.0 beta 2 • Compartilhamento de tela\nMantenha o Lume aberto. Convide pelo botão dentro da sala."
+        "Lume 2.0 beta 3 • Compartilhamento de tela\nMantenha o Lume aberto. Convide pelo botão dentro da sala."
     );
     if std::env::args().any(|a| a == "--no-open") || !launch(&url) {
         println!("Endereço local privado. Não envie a ninguém.\n{url}")

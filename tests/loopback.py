@@ -46,7 +46,7 @@ async def login(url,name,**kw):
         if hashlib.sha256(tls.getpeercert(binary_form=True)).hexdigest()!=fragment['p'][0]:
             await s.close()
             raise ValueError('PIN')
-    await s.send(json.dumps(dict(name=name,key='' if 'resume' in kw else u.fragment[2:50],**kw)))
+    await s.send(json.dumps(dict(name=name,key='' if 'resume' in kw else fragment.get('i',fragment.get('h'))[0],**kw)))
     return s
 
 async def expect(s,t,check=lambda m:True):
