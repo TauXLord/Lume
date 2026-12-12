@@ -181,3 +181,18 @@ details{margin-top:18px}summary,a{color:var(--mint);cursor:pointer}summary{font-
 .webcam{display:block;width:100%;max-height:36vh;object-fit:contain;background:#090d16;border-radius:13px;margin:12px auto}.mirror{transform:scaleX(-1)}
 .toolbar{flex-wrap:wrap;row-gap:6px}
 @media(max-width:1080px){#share span{display:none}#share .ico{display:block}#share{padding:0;width:44px;flex:0 0 44px}}
+#history{width:100%;background:var(--bg);border-radius:10px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+.cue{display:grid;grid-template-columns:1fr auto;align-items:center;border-bottom:1px solid var(--line);padding:12px 0}.cue .range{grid-column:1/-1}
+@keyframes appear{from{opacity:0;transform:translateY(7px) scale(.99)}to{opacity:1;transform:none}}
+@keyframes breathe{50%{opacity:.45}}
+@media(prefers-reduced-motion:no-preference){
+ :root[data-motion=full] :is(.card,dialog[open],dialog section:not([hidden]),.tile,.request,#room,#toast,#status,#error,#messages>div:last-child){animation:appear .21s cubic-bezier(.2,.8,.25,1)}
+ :root[data-motion=full] #status:has(#restart[hidden]) .eyebrow{animation:breathe 1.5s ease-in-out infinite}
+ :root[data-motion=full] button:enabled:hover{transform:translateY(-1px)}
+ :root[data-motion=full] button:enabled:active{transform:scale(.97)}
+ :root[data-motion=full] .member{transition:border-color .18s,background-color .18s}
+ :root[data-motion=full] .talking .avatar{transform:scale(1.04)}
+ .avatar{transition:transform .15s}
+}
+:root[data-motion=none] *{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

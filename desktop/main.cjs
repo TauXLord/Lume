@@ -56,6 +56,12 @@ function register(){
   fs.renameSync(tmp,vault);return true;
  });
  const file=path.join(app.getPath('userData'),'ajustes-v2.json');
+ handle('metrics',()=>{
+  const entries=app.getAppMetrics();
+  return {os:process.platform,arch:process.arch,version:app.getVersion(),uptime:Math.floor(process.uptime()),
+   cpuPercent:entries.reduce((n,p)=>n+p.cpu.percentCPUUsage,0),
+   workingSetMiB:Math.round(entries.reduce((n,p)=>n+p.memory.workingSetSize,0)/1024)};
+ });
  handle('load',()=>{try{if(fs.statSync(file).size<131072)return JSON.parse(fs.readFileSync(file,'utf8'))}catch{}return {}});
  handle('save',obj=>{
   const data=JSON.stringify(obj);if(!data||Buffer.byteLength(data)>130000)throw Error('Preferências muito grandes');

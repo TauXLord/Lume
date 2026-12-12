@@ -324,8 +324,22 @@
   <button class="primary full" id="publishVideo" disabled>Enviar vídeo à sala</button>
   <button class="danger full" id="stopVideo">Desligar câmera</button>
  </section>
+ <section id="sounds" hidden>
+  <h2>Efeitos sonoros</h2><p class="fine">Os alertas ficam em silêncio em Não Perturbe e ao compartilhar áudio.</p>
+  <label class="check"><input type="checkbox" id="allSounds"> Ativar efeitos</label>
+  <div id="cueList"></div>
+  <button id="resetSounds" class="secondary full">Restaurar padrões</button><button id="soundBack" class="primary full">Voltar</button>
+ </section>
+ <section id="diagnosis" hidden>
+  <h2>Diagnóstico</h2><h3 id="throughput"></h3><canvas id="history" width="480" height="100" aria-label="Histórico de tráfego"></canvas>
+  <p class="fine">Upload em verde e download em azul. Até dois minutos de mídia RTP. Valores ausentes não foram medidos.</p>
+  <div id="peerMetrics"></div><button id="copyReport" class="secondary full">Copiar relatório sem identificadores pessoais</button>
+  <details><summary>Dados técnicos e avisos</summary><pre id="rawStats"></pre></details>
+ </section>
  <section id="settings" hidden>
   <h2>Áudio e desempenho</h2>
+  <div class="row"><button class="secondary full" id="effects">Sons</button><button class="secondary full" id="diagnose">Diagnóstico</button></div>
+  <label for="motion">Animações</label><select id="motion"><option value="full">Completas</option><option value="reduced">Reduzidas</option><option value="none">Desativadas</option></select>
   <label for="preset">Perfil de desempenho</label><select id="preset"><option value="eco">Econômico</option><option value="balance">Equilibrado</option><option value="high">Alta qualidade</option></select>
   <div class="duo"><div><label for="resolution">Resolução</label><select id="resolution"><option>480</option><option>720</option><option>1080</option><option>1440</option><option>2160</option><option value="0">Nativa</option></select></div>
   <div><label for="fps">Quadros por segundo</label><select id="fps"><option>15</option><option>24</option><option>30</option><option>60</option><option value="120">120 · experimental</option></select></div></div>

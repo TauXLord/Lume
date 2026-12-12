@@ -94,3 +94,15 @@ test('UHD, nativa, ultrawide e limite independente',async()=>{
   }});
  }
 });
+import {summarize} from '../web/diagnostics.js';
+test('relatório de RTP, unidades decimais e exclusão de dados privados',()=>{
+ const video={type:'outbound-rtp',kind:'video',id:'private-track',timestamp:1,bytesSent:2000,codecId:'c',framesEncoded:50,totalEncodeTime:.25};
+ const data=new Map([['t',video],['c',{mimeType:'video/VP9'}],['pair',{type:'candidate-pair',nominated:true,state:'succeeded',localCandidateId:'secret',currentRoundTripTime:.125}],['secret',{address:'192.0.2.5',candidateType:'relay'}]]);
+ const first=summarize(data);
+ assert.equal(first.report.up.Mbps,undefined);
+ video.timestamp+=2000;video.bytesSent+=2000000;
+ const {report}=summarize(data,first.samples);
+ assert.equal(report.tracks[0].Mbps,8);assert.equal(report.tracks[0].MBps,1);
+ assert.equal(report.tracks[0].encodeMs,5);assert.equal(report.route,'TURN');assert.equal(report.rttMs,125);
+ assert.doesNotMatch(JSON.stringify(report),/private-track|secret|192\.0\.2/);
+});
