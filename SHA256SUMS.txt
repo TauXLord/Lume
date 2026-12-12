@@ -1,0 +1,4 @@
+78808e3f6f8dbd4cd912ccb9c0310199950611399e821ab2503353eb05e3f4a1  Lume-2b2-Linux-amd64.deb
+dce7be4daef7945380cf9620fca3b04f91f14f99d4bda12818ee7f23dba47d61  Lume-2b2-Windows-x64.zip
+4f595f808f8f8151d7ed5c4bd9b6f1702c7a73f9aca27507f4bdabf3682a071d  Lume-2b2-macOS-AppleSilicon.zip
+888f73ff4f294bac509c6605fb988e6d07a7de8ccbff0cced840440363e43c79  Lume-2b2-macOS-Intel.zip

@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lume • Tela e voz</title><link rel="icon" href="/lume.svg" type="image/svg+xml"><link rel="stylesheet" href="/lume.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><symbol id="i-picture-in-picture-2" viewBox="0 0 24 24">
+  <path d="M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4" />
+  <rect width="10" height="7" x="12" y="13" rx="2" />
+</symbol><symbol id="i-pin" viewBox="0 0 24 24">
+  <path d="M12 17v5" />
+  <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+</symbol><symbol id="i-pin-off" viewBox="0 0 24 24">
+  <path d="M12 17v5" />
+  <path d="M15 9.34V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H7.89" />
+  <path d="m2 2 20 20" />
+  <path d="M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h11" />
+</symbol><symbol id="i-eye" viewBox="0 0 24 24">
+  <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
+  <circle cx="12" cy="12" r="3" />
+</symbol><symbol id="i-eye-off" viewBox="0 0 24 24">
+  <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49" />
+  <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" />
+  <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" />
+  <path d="m2 2 20 20" />
+</symbol><symbol id="i-volume-1" viewBox="0 0 24 24">
+  <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z" />
+  <path d="M16 9a5 5 0 0 1 0 6" />
+</symbol><symbol id="i-screen-share" viewBox="0 0 24 24">
+  <path d="M13 3H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-3" />
+  <path d="M8 21h8" />
+  <path d="M12 17v4" />
+  <path d="m17 8 5-5" />
+  <path d="M17 3h5v5" />
+</symbol><symbol id="i-audio-lines" viewBox="0 0 24 24">
+  <path d="M2 10v3" />
+  <path d="M6 6v11" />
+  <path d="M10 3v18" />
+  <path d="M14 8v7" />
+  <path d="M18 5v13" />
+  <path d="M22 10v3" />
+</symbol><symbol id="i-shield-check" viewBox="0 0 24 24">
+  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  <path d="m9 12 2 2 4-4" />
+</symbol><symbol id="i-circle-user-round" viewBox="0 0 24 24">
+  <path d="M17.925 20.056a6 6 0 0 0-11.851.001" />
+  <circle cx="12" cy="11" r="4" />
+  <circle cx="12" cy="12" r="10" />
+</symbol><symbol id="i-video" viewBox="0 0 24 24">
+  <path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" />
+  <rect x="2" y="6" width="14" height="12" rx="2" />
+</symbol><symbol id="i-layout-grid" viewBox="0 0 24 24">
+  <rect width="7" height="7" x="3" y="3" rx="1" />
+  <rect width="7" height="7" x="14" y="3" rx="1" />
+  <rect width="7" height="7" x="14" y="14" rx="1" />
+  <rect width="7" height="7" x="3" y="14" rx="1" />
+</symbol><symbol id="i-settings-2" viewBox="0 0 24 24">
+  <path d="M14 17H5" />
+  <path d="M19 7h-9" />
+  <circle cx="17" cy="17" r="3" />
+  <circle cx="7" cy="7" r="3" />
+</symbol><symbol id="i-circle-check" viewBox="0 0 24 24">
+  <circle cx="12" cy="12" r="10" />
+  <path d="m16 9-5.5 5.5L8 12" />
+</symbol><symbol id="i-mic" viewBox="0 0 24 24">
+  <path d="M12 19v3" />
+  <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+  <rect x="9" y="2" width="6" height="13" rx="3" />
+</symbol><symbol id="i-volume-x" viewBox="0 0 24 24">
+  <path d="M11 4.702a.7.7 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.7.7 0 0 0 11 19.298z" />
+  <path d="m16.5 14.5 5-5" />
+  <path d="m16.5 9.5 5 5" />
+</symbol><symbol id="i-monitor-stop" viewBox="0 0 24 24">
+  <path d="M12 17v4" />
+  <path d="M8 21h8" />
+  <rect x="2" y="3" width="20" height="14" rx="2" />
+  <rect x="9" y="7" width="6" height="6" rx="1" />
+</symbol><symbol id="i-lock-open" viewBox="0 0 24 24">
+  <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+  <path d="M7 11V7a5 5 0 0 1 9.9-1" />
+</symbol><symbol id="i-check" viewBox="0 0 24 24">
+  <path d="M20 6 9 17l-5-5" />
+</symbol><symbol id="i-refresh-cw" viewBox="0 0 24 24">
+  <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+  <path d="M21 3v5h-5" />
+  <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+  <path d="M8 16H3v5" />
+</symbol><symbol id="i-minimize" viewBox="0 0 24 24">
+  <path d="M8 3v3a2 2 0 0 1-2 2H3" />
+  <path d="M21 8h-3a2 2 0 0 1-2-2V3" />
+  <path d="M3 16h3a2 2 0 0 1 2 2v3" />
+  <path d="M16 21v-3a2 2 0 0 1 2-2h3" />
+</symbol><symbol id="i-x" viewBox="0 0 24 24">
+  <path d="M18 6 6 18" />
+  <path d="m6 6 12 12" />
+</symbol><symbol id="i-crown" viewBox="0 0 24 24">
+  <path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z" />
+  <path d="M5 21h14" />
+</symbol><symbol id="i-monitor-up" viewBox="0 0 24 24">
+  <path d="m9 10 3-3 3 3" />
+  <path d="M12 13V7" />
+  <rect width="20" height="14" x="2" y="3" rx="2" />
+  <path d="M12 17v4" />
+  <path d="M8 21h8" />
+</symbol><symbol id="i-mic-off" viewBox="0 0 24 24">
+  <path d="M12 19v3" />
+  <path d="M15 9.34V5a3 3 0 0 0-5.68-1.33" />
+  <path d="M16.95 16.95A7 7 0 0 1 5 12v-2" />
+  <path d="M18.89 13.23A7 7 0 0 0 19 12v-2" />
+  <path d="m2 2 20 20" />
+  <path d="M9 9v3a3 3 0 0 0 5.12 2.12" />
+</symbol><symbol id="i-user-minus" viewBox="0 0 24 24">
+  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+  <circle cx="9" cy="7" r="4" />
+  <line x1="22" x2="16" y1="11" y2="11" />
+</symbol><symbol id="i-lock-keyhole" viewBox="0 0 24 24">
+  <circle cx="12" cy="16" r="1" />
+  <rect x="3" y="10" width="18" height="12" rx="2" />
+  <path d="M7 10V7a5 5 0 0 1 10 0v3" />
+</symbol><symbol id="i-volume-2" viewBox="0 0 24 24">
+  <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z" />
+  <path d="M16 9a5 5 0 0 1 0 6" />
+  <path d="M19.364 18.364a9 9 0 0 0 0-12.728" />
+</symbol><symbol id="i-maximize" viewBox="0 0 24 24">
+  <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+  <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+  <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+  <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+</symbol><symbol id="i-circle-help" viewBox="0 0 24 24">
+  <circle cx="12" cy="12" r="10" />
+  <path d="M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5" />
+  <path d="M12 17h.01" />
+</symbol><symbol id="i-user-plus" viewBox="0 0 24 24">
+  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+  <circle cx="9" cy="7" r="4" />
+  <line x1="19" x2="19" y1="8" y2="14" />
+  <line x1="22" x2="16" y1="11" y2="11" />
+</symbol><symbol id="i-user-round" viewBox="0 0 24 24">
+  <circle cx="12" cy="8" r="5" />
+  <path d="M20 21a8 8 0 0 0-16 0" />
+</symbol><symbol id="i-sliders-horizontal" viewBox="0 0 24 24">
+  <path d="M10 5H3" />
+  <path d="M12 19H3" />
+  <path d="M14 3v4" />
+  <path d="M16 17v4" />
+  <path d="M21 12h-9" />
+  <path d="M21 19h-5" />
+  <path d="M21 5h-7" />
+  <path d="M8 10v4" />
+  <path d="M8 12H3" />
+</symbol><symbol id="i-phone-off" viewBox="0 0 24 24">
+  <path d="M10.1 13.9a14 14 0 0 0 3.732 2.668 1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2 18 18 0 0 1-12.728-5.272" />
+  <path d="M22 2 2 22" />
+  <path d="M4.76 13.582A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 .244.473" />
+</symbol><symbol id="i-users-round" viewBox="0 0 24 24">
+  <path d="M18 21a8 8 0 0 0-16 0" />
+  <circle cx="10" cy="8" r="5" />
+  <path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3" />
+</symbol><symbol id="i-message-circle" viewBox="0 0 24 24">
+  <path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" />
+</symbol><symbol id="i-send" viewBox="0 0 24 24">
+  <path d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z" />
+  <path d="M20.7 3.3 9.34 14.66" />
+</symbol><symbol id="i-copy" viewBox="0 0 24 24">
+  <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+  <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+</symbol><symbol id="i-ticket" viewBox="0 0 24 24">
+  <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" />
+  <path d="M13 5v2" />
+  <path d="M13 17v2" />
+  <path d="M13 11v2" />
+</symbol></svg>
+<header>
+ <div class="brand"><img width="36" height="36" src="/lume.svg" alt="">Lume</div>
+ <div id="roominfo" class="row" hidden><span class="tag" id="mode"></span><span id="timer"></span></div>
+ <div class="grow"></div>
+ <button class="flat" id="help" title="Ajuda"><svg class="ico" aria-hidden="true"><use href="#i-circle-help"/></svg><span>Ajuda</span></button>
+ <button class="flat" id="profile" title="Meu perfil"><svg class="ico" aria-hidden="true"><use href="#i-circle-user-round"/></svg><span>Meu perfil</span></button>
+ <button class="primary small" id="invite" hidden><svg class="ico" aria-hidden="true"><use href="#i-user-plus"/></svg>Convidar</button>
+</header>
+<main id="lobby">
+ <section class="card">
+  <div class="scene"><img src="/lago.png" alt="Dois gatos observam a lua sobre um lago entre montanhas."></div>
+  <div class="entry">
+   <form id="start" hidden>
+    <span class="eyebrow"><svg class="ico" aria-hidden="true"><use href="#i-lock-keyhole"/></svg> SALA PRIVADA</span>
+    <h1 id="title">Entre amigos</h1>
+    <p id="intro">Converse por voz e assista a várias telas ao mesmo tempo.</p>
+    <div class="seg" id="joinTabs"><button type="button" id="createTab">Criar sala</button><button type="button" id="joinTab">Entrar</button></div>
+    <label for="name">Nome de exibição</label>
+    <div class="input"><svg class="ico" aria-hidden="true"><use href="#i-user-round"/></svg><input id="name" placeholder="Como quer ser chamado?" maxlength="26" required autocomplete="off"></div>
+    <div id="createFields">
+     <label for="route">Conexão</label>
+     <select id="route"><option value="online">Internet · link temporário</option><option value="local">Teste neste computador</option></select>
+    </div>
+    <div id="joinFields" hidden><label for="address">Link ou código de convite</label><input id="address" autocomplete="off" placeholder="Cole o convite completo" maxlength="420"></div>
+    <button type="submit" id="online" class="primary full"><svg class="ico" aria-hidden="true"><use href="#i-monitor-up"/></svg><span id="action">Criar sala</span></button>
+    <p class="fine" id="explain"></p><p role="alert" id="error" hidden></p>
+   </form>
+   <div id="status" hidden>
+    <span class="eyebrow"><svg class="ico" aria-hidden="true"><use href="#i-lock-keyhole"/></svg> LUME</span><h1 id="headline"></h1><p id="reason"></p><strong id="pin" hidden></strong>
+    <button class="secondary full" id="cancel" hidden>Cancelar pedido</button><button class="primary full" id="restart" hidden>Voltar ao início</button>
+   </div>
+   <noscript>Ative o JavaScript para usar o Lume.</noscript>
+  </div>
+ </section>
+ <div class="note"><svg class="ico" aria-hidden="true"><use href="#i-shield-check"/></svg> Sem cadastro. Sem gravação pelo Lume.</div>
+</main>
+<main id="room" hidden>
+ <div class="stageColumn">
+  <div class="stage">
+   <div class="empty" id="empty">
+    <img src="/lago.png" alt=""><h2 id="prompt">Tudo pronto por aqui</h2><p id="sub"></p>
+   </div>
+   <div id="grid" hidden></div>
+   <button id="unlock" class="secondary" hidden><svg class="ico" aria-hidden="true"><use href="#i-volume-2"/></svg>Ouvir áudio</button>
+  </div>
+  <div class="toolbar">
+   <span id="sending" role="status" hidden></span>
+   <button id="mic" class="icon" title="Ligar microfone"><svg class="ico" aria-hidden="true"><use href="#i-mic-off"/></svg></button>
+   <button id="sound" class="icon" title="Silenciar a sala"><svg class="ico" aria-hidden="true"><use href="#i-volume-2"/></svg></button>
+   <button id="share" class="primary"><svg class="ico" aria-hidden="true"><use href="#i-monitor-up"/></svg><span>Compartilhar tela</span></button>
+   <button id="options" class="icon" title="Áudio e desempenho"><svg class="ico" aria-hidden="true"><use href="#i-sliders-horizontal"/></svg></button>
+   <button id="leave" class="icon danger" title="Sair da sala"><svg class="ico" aria-hidden="true"><use href="#i-phone-off"/></svg></button>
+  </div>
+ </div>
+ <aside>
+  <div class="tabs">
+   <button id="peopleTab" class="selected"><svg class="ico" aria-hidden="true"><use href="#i-users-round"/></svg>Pessoas <span id="count"></span></button>
+   <button id="chatTab"><svg class="ico" aria-hidden="true"><use href="#i-message-circle"/></svg>Chat <span id="unread" hidden></span></button>
+  </div>
+  <section id="people">
+   <div class="scroll"><div id="queue" hidden></div><div id="roster"></div></div>
+   <div class="bottom" id="hostTools"><button id="lock" class="secondary full"><svg class="ico" aria-hidden="true"><use href="#i-lock-keyhole"/></svg>Trancar sala</button></div>
+  </section>
+  <section id="chat" hidden>
+   <div class="scroll" id="messages" aria-live="polite"><p id="noMessages">As mensagens ficam nesta sala enquanto você estiver aqui.</p></div>
+   <form id="compose"><input id="message" maxlength="500" placeholder="Enviar mensagem" aria-label="Mensagem" autocomplete="off"><button type="submit" class="icon" title="Enviar"><svg class="ico" aria-hidden="true"><use href="#i-send"/></svg></button></form>
+  </section>
+ </aside>
+</main>
+<dialog id="dialog">
+ <button class="icon x" id="close" title="Fechar"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+ <section id="invitePanel" hidden>
+  <h2>Convide seus amigos</h2>
+  <p id="inviteText"></p>
+  <input id="link" readonly aria-label="Link de convite">
+  <button class="primary full" id="copy"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg>Copiar convite</button>
+  <button class="secondary full" id="code"><svg class="ico" aria-hidden="true"><use href="#i-ticket"/></svg>Copiar código para o app</button>
+  <button class="flat full" id="rotate"><svg class="ico" aria-hidden="true"><use href="#i-refresh-cw"/></svg>Gerar novo convite</button>
+  <p class="fine">O novo convite invalida o link e o código anteriores e cancela os pedidos pendentes. Mantenha o convite em sigilo.</p>
+ </section>
+ <section id="account" hidden>
+  <h2>Meu perfil</h2>
+  <div class="row photo"><div id="picture"></div><div><label for="image">Foto de perfil</label><input id="image" type="file" accept="image/jpeg,image/webp,image/png"><button class="flat" id="clear">Remover foto</button></div></div>
+  <label for="username">Usuário</label><input id="username" maxlength="22" autocomplete="off" placeholder="Ex. ana_01">
+  <label for="display">Nome de exibição</label><input id="display" maxlength="26">
+  <label for="presence">Disponibilidade</label><select id="presence"><option value="online">Disponível</option><option value="away">Ausente</option><option value="busy">Ocupado</option></select>
+  <label for="note">Status</label><input id="note" maxlength="80" placeholder="O que está fazendo?">
+  <p class="fine">Seu perfil fica neste dispositivo e aparece para os membros aprovados. Os nomes não são identidades verificadas.</p>
+  <p id="profileError" role="alert"></p><button id="saveProfile" class="primary full">Salvar perfil</button>
+ </section>
+ <section id="settings" hidden>
+  <h2>Áudio e desempenho</h2>
+  <label for="preset">Perfil de desempenho</label><select id="preset"><option value="eco">Econômico</option><option value="balance">Equilibrado</option><option value="high">Alta qualidade</option></select>
+  <div class="duo"><div><label for="resolution">Resolução</label><select id="resolution"><option>480</option><option>720</option><option>1080</option></select></div>
+  <div><label for="fps">Quadros por segundo</label><select id="fps"><option>15</option><option>24</option><option>30</option><option>60</option></select></div></div>
+  <p class="fine">São limites de captura. A taxa real depende da fonte, da rede e do equipamento. As prévias usam até 360p e 15 fps.</p>
+  <h3>Volume local</h3><div id="masters"></div>
+  <label for="input">Microfone</label><select id="input"></select>
+  <label for="output">Saída de áudio</label><select id="output"></select>
+  <div id="microLevels"></div>
+  <p class="fine">O ganho e o limiar do seu microfone mudam o som que você envia. Os demais volumes afetam apenas o que você ouve.</p>
+  <label class="check"><input type="checkbox" id="echo"> Cancelar eco</label><label class="check"><input type="checkbox" id="noise"> Reduzir ruído</label><label class="check"><input type="checkbox" id="autoGain"> Ganho automático</label>
+  <p class="fine">Para atualizar a entrada e o processamento, desligue e religue o microfone.</p>
+  <button id="save" class="primary full">Concluir</button>
+ </section>
+ <section id="picker" hidden>
+  <h2>Compartilhar tela</h2>
+  <p id="pickText"></p><div id="sources"></div>
+  <label for="audioMode">Áudio da transmissão</label><select id="audioMode"></select>
+  <select id="audioDevice" aria-label="Entrada dedicada" hidden></select>
+  <div id="apps" hidden></div>
+  <p class="fine" id="soundInfo"></p>
+  <p id="pickError" role="alert"></p>
+  <button id="go" class="primary full"><svg class="ico" aria-hidden="true"><use href="#i-monitor-up"/></svg>Iniciar transmissão</button>
+ </section>
+ <section id="info" hidden>
+  <h2>Como usar o Lume</h2>
+  <h3>Convites privados</h3><p>Escolha Internet para criar um link temporário da Cloudflare. Compare os seis dígitos com seu amigo por mensagem antes de aceitar. No teste local, use outra aba do computador.</p>
+  <h3>Rede local</h3><p>Com o aplicativo instalado nos dois computadores, escolha um endereço da sua rede e compartilhe o código em particular. Ambos precisam alcançar o mesmo endereço.</p>
+  <h3>Telas e som</h3><p>Clique em Assistir ao lado de quem está transmitindo. Destaque uma tela para priorizá-la. Use o botão de microfone para falar. Compartilhar áudio do sistema pode incluir a conversa.</p>
+  <h3>Privacidade</h3><p>O túnel online processa sinalização e chat. A mídia usa WebRTC com criptografia. Participantes podem ver seu IP ou gravar por conta própria. Redes restritas podem precisar de um servidor TURN.</p>
+  <button class="secondary full" id="understood">Entendi</button>
+ </section>
+ <section id="confirmPanel" hidden>
+  <h2 id="confirmTitle"></h2><p id="question"></p>
+  <div class="row"><button id="back" class="secondary">Cancelar</button><button id="yes" class="danger">Confirmar</button></div>
+ </section>
+</dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>

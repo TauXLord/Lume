@@ -1,0 +1,99 @@
+12/12/2026 • Linux x86-64 • modo release para carga, debug para verificação TLS em loopback
+BETA 1
+PASS TLS 1.3, pin rejected/accepted, approval on loopback
+PASS 24 users / 25th rejected
+PASS rotation, 6 reconnects including host, 6 token replays denied
+WebRTC 5s (1280, 720, 30) video/voice/sound/return [151, 251, 251, 251]
+WebRTC 5s (640, 360, 15) video/voice/sound/return [76, 251, 251, 251]
+WebRTC 5s (640, 360, 15) video/voice/sound/return [76, 251, 251, 251]
+WebRTC 5s (640, 360, 15) video/voice/sound/return [76, 251, 251, 251]
+WebRTC 5s (1920, 1080, 60) video/voice/sound/return [300, 251, 251, 251]
+PASS 44.96 seconds, 96 messages x24 p50/p95 ms 0.404 6.27
+Rust RSS initial/max/end MiB 6.844 6.996 6.996 CPU s/%core 0.10999999999999999 0.245
+PASS removal, lock, exit
+PASS 64 users / excess rejected
+PASS rotation, 6 reconnects including host, 6 token replays denied
+WebRTC 5s (1280, 720, 30) video/voice/sound/return [151, 251, 251, 251]
+WebRTC 5s (640, 360, 15) video/voice/sound/return [77, 251, 251, 251]
+WebRTC 5s (640, 360, 15) video/voice/sound/return [76, 252, 252, 251]
+WebRTC 5s (640, 360, 15) video/voice/sound/return [76, 251, 251, 251]
+WebRTC 5s (640, 360, 15) video/voice/sound/return [76, 251, 251, 251]
+WebRTC 5s (640, 360, 15) video/voice/sound/return [76, 251, 251, 251]
+WebRTC 5s (640, 360, 15) video/voice/sound/return [76, 251, 251, 251]
+WebRTC 5s (640, 360, 15) video/voice/sound/return [76, 251, 251, 251]
+WebRTC 5s (1920, 1080, 60) video/voice/sound/return [300, 251, 251, 251]
+PASS 185.5 seconds, 256 messages x 64 p50/p95 ms 1.122 5.811
+Rust RSS initial/max/end MiB 12.969 13.273 13.273 CPU s/%core 0.51 0.275
+PASS removal, lock, exit
+
+BETA 2
+
+results
+PASS TLS 1.3, pin rejected/accepted, approval on loopback
+PASS 24 users / excess rejected
+PASS rotation, 6 reconnects including host, 6 token replays denied
+WebRTC 5s (1280, 720, 30) video/voice/sound/return [150, 250, 251, 251]
+WebRTC 5s (640, 360, 15) video/voice/sound/return [76, 251, 251, 251]
+WebRTC 5s (640, 360, 15) video/voice/sound/return [76, 250, 251, 251]
+WebRTC 5s (640, 360, 15) video/voice/sound/return [76, 251, 251, 251]
+WebRTC 5s (1920, 1080, 60) video/voice/sound/return [289, 251, 251, 251]
+PASS 45.02 seconds, 96 messages x 24 p50/p95 ms 0.728 4.893
+Rust RSS initial/max/end MiB 6.801 6.949 6.949 CPU s/%core 0.16000000000000003 0.355
+PASS removal, lock, exit
+
+stress2
+PASS 64 users / excess rejected
+PASS rotation, 6 reconnects including host, 6 token replays denied
+WebRTC 5s (1280, 720, 30) video/voice/sound/return [151, 251, 251, 251]
+WebRTC 5s (640, 360, 15) video/voice/sound/return [76, 251, 252, 251]
+WebRTC 5s (640, 360, 15) video/voice/sound/return [76, 251, 251, 252]
+WebRTC 5s (640, 360, 15) video/voice/sound/return [76, 251, 251, 251]
+WebRTC 5s (640, 360, 15) video/voice/sound/return [76, 252, 252, 252]
+WebRTC 5s (640, 360, 15) video/voice/sound/return [77, 251, 251, 251]
+WebRTC 5s (640, 360, 15) video/voice/sound/return [76, 251, 251, 251]
+WebRTC 5s (640, 360, 15) video/voice/sound/return [76, 251, 252, 251]
+WebRTC 5s (1920, 1080, 60) video/voice/sound/return [331, 251, 251, 251]
+PASS 65.48 seconds, 256 messages x 64 p50/p95 ms 1.118 2.818
+Rust RSS initial/max/end MiB 13.031 13.254 13.254 CPU s/%core 0.25 0.382
+PASS removal, lock, exit
+
+mediaresults
+OK • arquivos incorporados e origem externa recusada
+OK • senhas distintas, código, fila, aprovação, chat
+OK • oferta, resposta e 3 faixas de mídia em cada lado
+Desktop (PSS KiB, CPU ticks) { count: 6, pss: 259729, ticks: 77, at: 1797106643508 } { count: 6, pss: 255970, ticks: 86, at: 1797106647033 }
+PASS admission, subscribe, unsubscribe, guest leave
+PASS automatic reconnection and chat
+PASS native UI
+
+direct2log
+capture [ 1920, 1080, 'live', 'live' ]
+real frames / audio peak { peak: 0.15035897493362427, frames: 45 }
+Remote [ 1920, 1080, '0 ms', '1920×1080 · 7 fps · 706 kb/s · 0 ms · Boa' ]
+Remote playback {"bands":[-32,-119,-109],"volume":0.32,"muted":true,"unmuted":true,"fps":18.703643985811027,"width":1920,"height":1080}
+after disconnect [ 'ended', 'ended', 0, 1 ]
+PASS isolated graphical capture, selected sound, automatic stop and recovery
+
+idle2log
+capture [ 1920, 1080, 'live', 'live' ]
+real frames / audio peak { peak: 0.15000863373279572, frames: 109 }
+Remote [ 1920, 1080, '1 ms', '1920×1080 · 57 fps · 688 kb/s · 1 ms · Boa' ]
+Remote playback {"bands":[-32,-122,-109],"volume":0.32,"muted":true,"unmuted":true,"fps":59.335698161883265,"width":1920,"height":1080}
+after disconnect [ 'ended', 'ended', 0, 1 ]
+PASS isolated graphical capture, selected sound, automatic stop and recovery
+
+relay2log
+capture [ 1920, 1080, 'live', 'live' ]
+real frames / audio peak { peak: 0.15001174807548523, frames: 109 }
+Remote [ 1920, 1080, '0 ms', '1920×1080 · 58 fps · 924 kb/s · 0 ms · Boa' ]
+Remote playback {"bands":[-32,-113,-109],"volume":0.32,"muted":true,"unmuted":true,"fps":52.2445820433311,"width":1920,"height":1080}
+after disconnect [ 'ended', 'ended', 0, 1 ]
+PASS isolated graphical capture, selected sound, automatic stop and recovery
+
+releasecheck
+capture [ 1920, 1080, 'live', 'live' ]
+real frames / audio peak { peak: 0.1500125229358673, frames: 112 }
+Remote [ 1920, 1080, '0 ms', '1920×1080 · 60 fps · 746 kb/s · 0 ms · Boa' ]
+Remote playback {"bands":[-37,-66,-76],"volume":0.32,"muted":true,"unmuted":true,"fps":57.38973433067493,"width":1920,"height":1080}
+after disconnect [ 'ended', 'ended', 0, 1 ]
+PASS isolated graphical capture, selected sound, automatic stop and recovery
