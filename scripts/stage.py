@@ -1,5 +1,5 @@
 """Package one desktop app. Use a clean Electron distribution, preserving symlinks."""
-import argparse, shutil, plistlib, subprocess, hashlib, re
+import json, argparse, shutil, plistlib, subprocess, hashlib, re
 from pathlib import Path
 src=Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser()
@@ -33,8 +33,14 @@ else:
 (res/'default_app.asar').unlink(missing_ok=True)
 (res/'app').mkdir()
 (res/'bin').mkdir()
-for f in ['package.json','main.cjs','preload.cjs','streams.cjs','icon.png']:
+for f in ['package.json','main.cjs','preload.cjs','streams.cjs','updater.cjs','signature.cjs','icon.png']:
     shutil.copy2(src/'desktop'/f,res/'app'/f)
+packages=json.loads((src/'desktop/package-lock.json').read_text())['packages']
+for name, meta in sorted(packages.items()):
+    if not name or meta.get('dev'):continue
+    if not name.startswith('node_modules/') or '..' in Path(name).parts:raise SystemExit('Dependência inválida')
+    shutil.copytree(src/'desktop'/name,res/'app'/name,ignore=shutil.ignore_patterns('node_modules'))
+subprocess.run(['node','-e',"require('sigstore'); require('./updater.cjs')"],cwd=res/'app',check=True)
 for binary,name in [(args.rust,'lume'),(args.tunnel,'cloudflared')]:
     p=res/'bin'/(name+suffix)
     shutil.copy2(binary,p)
@@ -52,7 +58,9 @@ if mac:
     d=plistlib.loads(info.read_bytes())
     d.update(CFBundleName='Lume',CFBundleDisplayName='Lume',CFBundleExecutable='Lume',
          CFBundleIdentifier='app.lume.desktop',CFBundleIconFile='Lume.icns',
-         CFBundleShortVersionString='2.0.0',CFBundleVersion='2.0.0.2',
+         CFBundleShortVersionString='2.0.0',CFBundleVersion='2.0.0.4',
+         CFBundleURLTypes=[dict(CFBundleURLName='Lume',CFBundleURLSchemes=['lume'])],
+         NSCameraUsageDescription='O Lume usa a câmera escolhida para prévia e chamadas.',
          LSApplicationCategoryType='public.app-category.social-networking',LSMinimumSystemVersion='15.0',
          NSMicrophoneUsageDescription='O Lume usa a entrada de áudio que você escolheu para conversar ou transmitir som.',
          NSAudioCaptureUsageDescription='O Lume usa o áudio do sistema quando você escolhe compartilhar com som.',
@@ -60,7 +68,7 @@ if mac:
          NSLocalNetworkUsageDescription='O Lume conecta amigos pela rede local e estabelece chamadas diretas.',
          NSAppTransportSecurity={'NSAllowsLocalNetworking':True},
          ElectronAsarIntegrity={'Resources/app.asar':{'algorithm':'SHA256','hash':digest}})
-    for k in ['NSCameraUsageDescription','NSBluetoothAlwaysUsageDescription']:d.pop(k,None)
+    for k in ['NSBluetoothAlwaysUsageDescription']:d.pop(k,None)
     info.write_bytes(plistlib.dumps(d))
     for helper in (bundle/'Frameworks').glob('Electron Helper*.app'):
         old=helper.stem

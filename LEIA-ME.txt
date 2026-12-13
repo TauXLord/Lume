@@ -1,4 +1,4 @@
-LUME 2 • BETA 2
+LUME 2 • BETA 4
 Voz e tela entre amigos
 
 Esta versão é experimental. Os pacotes ainda não têm assinatura de editor verificado. Confira o SHA-256 e a procedência antes de abrir. Se houver bloqueio de segurança, prefira compilar a partir do código. Não desligue as proteções do computador.
@@ -17,3 +17,9 @@ CONEXÃO E PRIVACIDADE
 Internet usa um túnel temporário da Cloudflare para chat e sinalização. Essa infraestrutura pode acessar esses dados. A mídia usa WebRTC criptografado. Participantes podem ver endereços de rede e fazer gravações por conta própria. Nomes e fotos não verificam identidade. Use apenas com pessoas de confiança. Não publique o código. A chave faz parte do convite.
 Na rede local, escolha o IPv4 privado do anfitrião. Os dois computadores precisam do app e de acesso entre si. Permita conexões só na rede privada necessária. Para redes restritivas pode ser preciso configurar TURN no anfitrião. O Lume não inclui serviço TURN.
 No Windows, execute o instalador por usuário. No macOS 15 ou superior, mova o app para Aplicativos e autorize o microfone e a gravação de tela e áudio nas configurações do sistema. No Linux x64, instale o .deb com apt. Mantenha o sandbox ativo. As opções de áudio Linux precisam de pulseaudio-utils e PulseAudio ou PipeWire compatível. No Wayland o portal do sistema pode mostrar uma única fonte. Para autenticação do pacote, limitações e recompilação, consulte o relatório e o README.md do código-fonte.
+
+NOVIDADES DA BETA 3
+Selecione Conta para se cadastrar e guarde a chave de recuperação em local seguro. A conta local depende dos dados deste computador. Outro aparelho precisa do mesmo servidor de contas, configurado antes do cadastro. Ninguém precisa receber sua senha, chave de recuperação ou token ao entrar em uma sala.
+O anfitrião pode salvar permissões na própria conta. A sala continua temporária. A transferência de propriedade administrativa não transfere a hospedagem. Visitantes sem conta podem pedir acesso se o modo permitir. Para limitar a entrada a contas específicas use o modo restrito.
+Na câmera, faça a prévia e confirme antes de enviar. Para trocar de tela use as setas circulares na barra da chamada. As opções de sons, animação e diagnóstico ficam em Áudio e desempenho. A câmera e a tela são independentes.
+Use a mesma geração de cliente para negociar quatro faixas. Em Atualizações, escolha Beta e marque a opção de download automático para receber as próximas betas publicadas. O Lume verifica o manifesto assinado via GitHub Actions e o SHA-256 do arquivo antes de abrir o instalador com sua confirmação fora de chamadas. Nunca desative a verificação de assinatura.

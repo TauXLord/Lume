@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,session,ipcMain,dialog,desktopCapturer,systemPreferences,Menu}=require('electron');
+const {safeStorage,app,BrowserWindow,session,ipcMain,dialog,desktopCapturer,systemPreferences,Menu}=require('electron');
 const {spawn}=require('node:child_process');
 const path=require('node:path'),fs=require('node:fs'),os=require('node:os');
 const {randomUUID,X509Certificate}=require('node:crypto');
@@ -10,9 +10,9 @@ const win32=process.platform==='win32',mac=process.platform==='darwin';
 const root=app.isPackaged?process.resourcesPath:path.join(__dirname,'runtime');
 const exe=path.join(root,'bin','lume'+(win32?'.exe':''));
 let audioTicket, audioEpoch=0, sourceRequest=0, soundRequest=0;
-let win,core,base='',lan=null,pick=null,choices=[],playing=[],jobs=[];
+let win,core,base='',lan=null,pick=null,choices=[],playing=[],jobs=new Map();
 const ipOK=x=>require('node:net').isIPv4(x)&&/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(x);
-function stop(){audioEpoch++;sourceRequest++;soundRequest++;audioTicket=null;for(const close of jobs)close();jobs=[];playing=[];pick=null;choices=[]}
+function stop(){audioEpoch++;sourceRequest++;soundRequest++;audioTicket=null;for(const list of jobs.values())for(const close of list)close();jobs.clear();playing=[];pick=null;choices=[]}
 function end(){stop();core?.stdin?.end();core=null}
 function local(url){try{return new URL(url).origin===base}catch{return false}}
 function trusted(wc){return !!win&&!win.isDestroyed()&&wc===win.webContents&&local(wc.getURL())}
@@ -22,8 +22,47 @@ function handle(key,fn){
   return fn(...args);
  });
 }
+let pending=process.argv.find(a=>a.startsWith('lume://join/')&&a.length<700);
+function invite(url){
+ if(!url?.startsWith('lume://join/')||url.length>=700)return;
+ if(win&&!win.isDestroyed()&&trusted(win.webContents)&&!win.webContents.isLoading()){
+  win.show();win.focus();win.webContents.send('join',url);
+ }else pending=url;
+}
+app.on('open-url',(event,url)=>{event.preventDefault();invite(url)});
+app.on('second-instance',(_,argv)=>invite(argv.find(a=>a.startsWith('lume://join/'))));
 function register(){
+ require('./updater.cjs').register({app,shell:require('electron').shell,dialog,handle,window:()=>win});
+ handle('pending',()=>{const value=pending;pending=null;return value});
+ const directory=process.env.LUME_DIRECTORY||'';
+ const vault=path.join(app.getPath('userData'),'sessao-v3');
+ const available=()=>safeStorage.isEncryptionAvailable()&&
+    (process.platform!=='linux'||!['basic_text','unknown'].includes(safeStorage.getSelectedStorageBackend()));
+ handle('directory',()=>directory?new URL(directory).origin:'');
+ handle('remote',async data=>{
+  if(!directory||!/^https:\/\//.test(directory))throw Error('Diretório HTTPS indisponível');
+  const res=await fetch(new URL('/account',directory),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),redirect:'error',signal:AbortSignal.timeout(12000)});
+  if(!res.ok)throw Error('Diretório indisponível');
+  return res.json();
+ });
+ handle('vault',token=>{
+  if(token===null){fs.rmSync(vault,{force:true});return}
+  if(!available())return false;
+  if(token===undefined){
+   try{const data=JSON.parse(safeStorage.decryptString(fs.readFileSync(vault)));return data.directory===directory?data.token:null}catch{return null}
+  }
+  if(!/^[a-f0-9]{48}$/.test(token))return false;
+  const tmp=vault+'.'+randomUUID();
+  fs.writeFileSync(tmp,safeStorage.encryptString(JSON.stringify({token,directory})),{mode:0o600,flag:'wx'});
+  fs.renameSync(tmp,vault);return true;
+ });
  const file=path.join(app.getPath('userData'),'ajustes-v2.json');
+ handle('metrics',()=>{
+  const entries=app.getAppMetrics();
+  return {os:process.platform,arch:process.arch,version:app.getVersion(),uptime:Math.floor(process.uptime()),
+   cpuPercent:entries.reduce((n,p)=>n+p.cpu.percentCPUUsage,0),
+   workingSetMiB:Math.round(entries.reduce((n,p)=>n+p.memory.workingSetSize,0)/1024)};
+ });
  handle('load',()=>{try{if(fs.statSync(file).size<131072)return JSON.parse(fs.readFileSync(file,'utf8'))}catch{}return {}});
  handle('save',obj=>{
   const data=JSON.stringify(obj);if(!data||Buffer.byteLength(data)>130000)throw Error('Preferências muito grandes');
@@ -69,9 +108,10 @@ function register(){
   }
   pick={src,mode,ids,until:Date.now()+15000};choices=[];return true;
  });
- handle('audio',async(ids,mode)=>{
+ handle('stopMix',id=>{for(const close of jobs.get(id)||[])close();jobs.delete(id)});
+ handle('audio',async(ids,mode,group)=>{
   const ticket=audioTicket;audioTicket=null;
-  if(!ticket||mode!==ticket.mode||Date.now()>ticket.until||!Array.isArray(ids)||ids.length!==ticket.ids.length||ids.some((n,i)=>n!==ticket.ids[i]))throw Error('Seleção expirada');
+  if(typeof group!=='string'||group.length!==36||jobs.size>=2||jobs.has(group)||!ticket||mode!==ticket.mode||Date.now()>ticket.until||!Array.isArray(ids)||ids.length!==ticket.ids.length||ids.some((n,i)=>n!==ticket.ids[i]))throw Error('Seleção expirada');
   const generation=audioEpoch;
   const whole=process.platform==='linux'&&mode==='mix'&&ids.length===1&&ids[0]===-2;
   const monitor=whole?await streams.monitor():null;
@@ -85,11 +125,11 @@ function register(){
    return item;
   });
   if(mode==='exclude'&&(!win32||items.length!==1))throw Error('Exclusão indisponível');
-  const tell=(id,data)=>{if(generation===audioEpoch&&win&&!win.isDestroyed())win.webContents.send('pcm',id,data)};
-  jobs=items.map(x=>streams.open(exe,x,mode==='exclude',tell,id=>tell(id,null)));
+  const tell=(id,data)=>{if(generation===audioEpoch&&win&&!win.isDestroyed())win.webContents.send('pcm',group,id,data)};
+  jobs.set(group,items.map(x=>streams.open(exe,x,mode==='exclude',tell,id=>tell(id,null))));
  });
- handle('indicator',(screen,mic)=>{
-  const label=(screen==='sound'?' • TELA COM ÁUDIO':screen?' • TELA SEM ÁUDIO':'')+(mic?' • MICROFONE LIGADO':'');
+ handle('indicator',(screen,mic,camera)=>{
+  const label=(screen==='sound'?' • TELA COM ÁUDIO':screen?' • TELA SEM ÁUDIO':'')+(mic?' • MICROFONE LIGADO':'')+(camera?' • CÂMERA LIGADA':'');
   win.setTitle('Lume'+label);
   if(process.platform!=='linux')win.setProgressBar(screen?1:-1);
  });
@@ -101,11 +141,11 @@ function configure(s){
  s.setPermissionRequestHandler(async(wc,p,done,d)=>{
   if(!trusted(wc)||d.isMainFrame===false||d.requestingUrl&&!local(d.requestingUrl))return done(false);
   if(p==='media'){
-   if(!d.mediaTypes?.includes('audio')||d.mediaTypes.includes('video'))return done(false);
+   const camera=d.mediaTypes?.includes('video');if(d.mediaTypes?.length!==1||(!camera&&!d.mediaTypes.includes('audio')))return done(false);
    try{
-    const {response}=await dialog.showMessageBox(win,{type:'question',title:'Lume',message:'Permitir a entrada de áudio selecionada?',detail:'O som será enviado à sala enquanto a captura estiver ligada.',buttons:['Cancelar','Permitir áudio'],defaultId:0,cancelId:0});
+    const {response}=await dialog.showMessageBox(win,{type:'question',title:'Lume',message:camera?'Permitir a câmera para prévia?':'Permitir a entrada de áudio selecionada?',detail:camera?'O vídeo só será enviado depois da confirmação.':'O som será enviado à sala enquanto a captura estiver ligada.',buttons:['Cancelar',camera?'Permitir vídeo':'Permitir áudio'],defaultId:0,cancelId:0});
     if(response!==1)return done(false);
-    if(mac)return done(await systemPreferences.askForMediaAccess('microphone'));
+    if(mac)return done(await systemPreferences.askForMediaAccess(camera?'camera':'microphone'));
     return done(true);
    }catch{return done(false)}
   }
@@ -130,7 +170,7 @@ function configure(s){
 }
 async function boot(){
  base='';lan=null;stop();
- const proc=spawn(exe,['--desktop','--no-open'],{windowsHide:true,stdio:['pipe','pipe','ignore']});
+ const proc=spawn(exe,['--desktop','--no-open'],{env:{...process.env,LUME_DATA:process.env.LUME_DATA||path.join(app.getPath('userData'),'dados')},windowsHide:true,stdio:['pipe','pipe','ignore']});
  core=proc;
  proc.stdin.on('error',()=>{});
  const url=await new Promise((resolve,reject)=>{
@@ -143,7 +183,9 @@ async function boot(){
  await win.loadURL(url);
 }
 function fatal(){dialog.showErrorBox('Lume','Não foi possível iniciar o núcleo local. Confira a instalação e abra o Lume novamente.');app.quit()}
-app.whenReady().then(async()=>{
+if(app.isPackaged&&!app.requestSingleInstanceLock())app.quit();
+else app.whenReady().then(async()=>{
+ if(app.isPackaged)app.setAsDefaultProtocolClient('lume');
  Menu.setApplicationMenu(null);register();
  const s=session.fromPartition('lume-'+randomUUID());configure(s);
  win=new BrowserWindow({width:1220,height:810,minWidth:740,minHeight:540,backgroundColor:'#090d16',title:'Lume',autoHideMenuBar:true,icon:path.join(__dirname,'icon.png'),webPreferences:{additionalArguments:process.platform==='linux'||(win32&&Number(os.release().split('.')[2])>=20348)?['--lume-process-audio']:[],preload:path.join(__dirname,'preload.cjs'),session:s,sandbox:true,nodeIntegration:false,contextIsolation:true,webSecurity:true,devTools:!app.isPackaged,spellcheck:false}});

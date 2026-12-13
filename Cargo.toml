@@ -1,6 +1,6 @@
 [package]
 name = "lume"
-version = "2.0.0-beta.2"
+version = "2.0.0-beta.4"
 edition = "2024"
 rust-version = "1.88"
 
@@ -12,6 +12,9 @@ serde_json = "1"
 getrandom = "0.3"
 sha2 = "0.10"
 subtle = "2.6"
+argon2 = "0.5"
+rusqlite = {version="0.37", features=["bundled","backup"]}
+ring="0.17"
 rcgen = { version="0.14", default-features=false, features=["ring"] }
 tokio-rustls = {version="0.26",default-features=false,features=["ring"]}
 base64="0.22"

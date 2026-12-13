@@ -22,6 +22,10 @@ app.once('browser-window-created',(_,win)=>{
    win.setSize(1220,810);const shot=async name=>{const bmp=await wc.capturePage();if(!bmp.isEmpty())fs.writeFileSync(path.join(root,name+'.png'),bmp.toPNG())};
    await delay(250);await shot('home');
    console.log('Ready',await read(()=>[window.lume.platform,!!navigator.mediaDevices?.getDisplayMedia,!!window.RTCPeerConnection]));
+   await read(()=>{document.getElementById('access').click();document.getElementById('loginUser').value='test-lume';document.getElementById('loginPassword').value='test-only-qa';document.getElementById('register').click()});
+   await assert(()=>document.getElementById('myID').value.length===43&&document.getElementById('recoveryKey').value.length===48);
+   await read(()=>document.getElementById('close').click());
+   console.log('PASS account registration in Electron');
    // Keep a reference to the real WebSocket for the forced disconnect below.
    await read(()=>{window.WebSocket=class extends window.WebSocket{
     constructor(...args){super(...args);if(!window.hostQA||window.hostQA.readyState===3)window.hostQA=this}
@@ -36,10 +40,15 @@ app.once('browser-window-created',(_,win)=>{
    await assert(()=>document.querySelector('#roster .avatar i')?.className==='busy');
    await read(()=>{document.querySelector('#options').click();const s=document.querySelector('#preset');s.value='high';s.dispatchEvent(new Event('change'))});
    await assert(()=>document.querySelector('#fps').value==='60'&&document.querySelector('#resolution').value==='1080');
+   await read(()=>{document.getElementById('effects').click();document.getElementById('allSounds').click();document.getElementById('soundBack').click()});
    await delay(350);
    await read(()=>document.querySelector('#save').click());
    await delay(400);await shot('room');
-   const p=await read(()=>window.lume.load());if(p.note!=='Em jogo'||p.fps!==60)throw Error('Preferências');
+   const p=await read(()=>window.lume.load());if(p.note!=='Em jogo'||p.fps!==60||p.sounds.enabled!==false)throw Error('Preferências');
+   await read(()=>{document.getElementById('options').click();document.getElementById('diagnose').click()});
+   await assert(()=>document.getElementById('rawStats').textContent.includes('workingSetMiB'));
+   await read(()=>document.getElementById('close').click());
+   console.log('PASS stored sound settings and real process metrics');
    if(process.platform==='linux'){
     const measure=()=>{
      const metrics=app.getAppMetrics();
