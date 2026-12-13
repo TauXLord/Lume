@@ -64,8 +64,8 @@ Quem usa as betas em Electron instala a beta 6 manualmente uma vez. As contas, p
 
 1. Uma única vez, cadastre o segredo `TAURI_SIGNING_PRIVATE_KEY` em **Settings → Secrets and variables → Actions** com o conteúdo da chave privada de atualização. Sem ele os instaladores são gerados, mas sem os pacotes de atualização. Guarde uma cópia da chave fora do computador: perder a chave impede atualizar as instalações existentes.
 2. Aumente a versão em `Cargo.toml`, `desktop/Cargo.toml`, `desktop/tauri.conf.json`, `desktop/package.json`, `mobile/package.json`, `mobile/prepare.mjs` e no `CHANGELOG.md`.
-3. Crie e envie uma tag `vX.Y.Z-beta.N` no commit desejado. O workflow testa, gera os instaladores, os pacotes assinados, o APK de teste e cria um **rascunho** de pré-lançamento com `latest.json` e `SHA256SUMS.txt`.
-4. Revise o rascunho e publique. Só então o atualizador enxerga a versão.
+3. Crie e envie uma tag `vX.Y.Z-beta.N` no commit desejado, ou abra **Actions → Lume → Run workflow**, escolha o ramo e preencha a versão (`vX.Y.Z-beta.N`, igual à do app). O workflow testa, gera os instaladores, os pacotes assinados, o APK de teste e cria um **rascunho** de pré-lançamento com `latest.json` e `SHA256SUMS.txt`.
+4. Revise o rascunho e publique. Ao publicar, o GitHub cria a tag no commit do rascunho. Só então o atualizador enxerga a versão.
 
 ## Infraestrutura e capacidade
 
