@@ -9,6 +9,7 @@
 - Detecção de voz e decisão de bitrate em Rust compilado para WebAssembly, servido pelo núcleo a todas as páginas.
 - Captura de som de aplicativos com grupos de mixagem, para trocar a janela compartilhada sem interromper o áudio.
 - A prévia Native da beta 5 foi incorporada ao app principal. No Linux a sala abre no navegador, com voz e vídeo, em vez do modo só texto do WebKitGTK.
+- Túnel da internet mais robusto: encerra componentes de conexão que ficaram abertos por um Lume fechado à força, tenta de novo por HTTP/2 quando a primeira tentativa falha e explica o motivo (limite de tentativas da Cloudflare ou falta de acesso ao serviço).
 - Mesma pasta de dados das betas em Electron: contas, políticas e preferências continuam. Instale a beta 6 manualmente uma vez.
 
 ## 2.0.0-beta.5 (prévia Native)

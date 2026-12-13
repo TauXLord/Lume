@@ -10,7 +10,7 @@ use std::{
 use tokio::{
     io::{AsyncBufReadExt, BufReader},
     process::{Child, Command},
-    time::{sleep, timeout},
+    time::{Instant, sleep, timeout},
 };
 
 // Official cloudflared 2026.12.0, checked before launch. Never resolve from PATH.
@@ -139,26 +139,126 @@ fn extract_url(line: &str) -> Option<String> {
     Some(format!("https://{prefix}.trycloudflare.com"))
 }
 
+const FAILED: &str = "O túnel não conectou. Verifique sua internet ou teste a sala localmente.";
+const LIMITED: &str = "A Cloudflare recusou criar outro link agora porque houve muitas tentativas seguidas. Espere um ou dois minutos e tente de novo, ou use a rede local.";
+const OFFLINE: &str = "Sem acesso ao serviço de links da Cloudflare. Verifique sua internet, o firewall ou o antivírus e tente de novo.";
+
+#[derive(Debug, PartialEq)]
+enum Failure {
+    /// Cloudflare refused a new quick tunnel, usually after many in a row.
+    Limited,
+    /// The request for a quick tunnel never reached Cloudflare.
+    Offline,
+    /// The helper ended or did not register in time; another try may work.
+    Other,
+}
+
+/// Reads the helper's own error lines, which it prints without a level.
+fn classify(line: &str) -> Option<Failure> {
+    let lower = line.to_ascii_lowercase();
+    if lower.contains("too many requests")
+        || (lower.contains("quick tunnel") && lower.contains("429"))
+        || lower.contains("error code: 1015")
+        || lower.contains("unmarshal quick tunnel")
+    {
+        Some(Failure::Limited)
+    } else if lower.contains("failed to request quick tunnel") {
+        Some(Failure::Offline)
+    } else {
+        None
+    }
+}
+
+/// Stops helpers left by a Lume that ended without closing them, for example
+/// after a crash or a forced shutdown. Only processes of the verified helper
+/// file whose parent is gone, or is not Lume, are touched.
+fn reap(helper: &std::path::Path) {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, UpdateKind};
+    let Ok(mut sys) = sysinfo::System::new() else {
+        return;
+    };
+    sys.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing()
+            .with_exe(UpdateKind::Always)
+            .without_tasks(),
+    );
+    let Ok(target) = fs::canonicalize(helper) else {
+        return;
+    };
+    for p in sys.processes().values() {
+        let ours = p
+            .exe()
+            .and_then(|e| fs::canonicalize(e).ok())
+            .is_some_and(|e| e == target);
+        let orphan = p
+            .parent()
+            .and_then(|pid| sys.process(pid))
+            .is_none_or(|parent| {
+                !parent
+                    .name()
+                    .to_string_lossy()
+                    .to_ascii_lowercase()
+                    .contains("lume")
+            });
+        if ours && orphan {
+            p.kill();
+        }
+    }
+}
+
 pub async fn start(port: u16) -> Result<(String, Tunnel), &'static str> {
-    const FAILED: &str = "O túnel não conectou. Verifique sua internet ou teste a sala localmente.";
-    let path=tokio::task::spawn_blocking(check_helper).await.ok().flatten().ok_or(
-        "Componente de conexão ausente ou modificado. Extraia o pacote completo do Lume novamente.")?;
+    let path = tokio::task::spawn_blocking(|| {
+        let path = check_helper()?;
+        reap(&path);
+        Some(path)
+    })
+    .await
+    .ok()
+    .flatten()
+    .ok_or(
+        "Componente de conexão ausente ou modificado. Extraia o pacote completo do Lume novamente.",
+    )?;
+    // The page waits 50 s. The first try uses the helper's default transport;
+    // a second one forces HTTP/2 for networks that block QUIC.
+    let deadline = Instant::now() + Duration::from_secs(44);
+    for (protocol, budget) in [(None, 24), (Some("http2"), 44)] {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left < Duration::from_secs(6) {
+            break;
+        }
+        match attempt(&path, port, protocol, left.min(Duration::from_secs(budget))).await {
+            Ok(found) => return Ok(found),
+            Err(Failure::Limited) => return Err(LIMITED),
+            Err(Failure::Offline) => return Err(OFFLINE),
+            Err(Failure::Other) => {}
+        }
+    }
+    Err(FAILED)
+}
+
+async fn attempt(
+    path: &std::path::Path,
+    port: u16,
+    protocol: Option<&str>,
+    limit: Duration,
+) -> Result<(String, Tunnel), Failure> {
     let file = std::env::temp_dir().join(format!("lume-{}.yml", secret()));
-    let mut f = fs::File::create_new(&file).map_err(|_| FAILED)?;
+    let mut f = fs::File::create_new(&file).map_err(|_| Failure::Other)?;
     let cfg = Config(file);
-    std::io::Write::write_all(&mut f, b"{}\n").map_err(|_| FAILED)?;
+    std::io::Write::write_all(&mut f, b"{}\n").map_err(|_| Failure::Other)?;
     drop(f);
     let mut cmd = Command::new(path);
-    cmd.arg("tunnel")
-        .arg("--config")
-        .arg(&cfg.0)
-        .args([
-            "--no-autoupdate",
-            "--metrics",
-            "127.0.0.1:0",
-            "--url",
-            &format!("http://127.0.0.1:{port}"),
-        ])
+    cmd.arg("tunnel").arg("--config").arg(&cfg.0).args([
+        "--no-autoupdate",
+        "--metrics",
+        "127.0.0.1:0",
+    ]);
+    if let Some(protocol) = protocol {
+        cmd.args(["--protocol", protocol]);
+    }
+    cmd.args(["--url", &format!("http://127.0.0.1:{port}")])
         .kill_on_drop(true)
         .stdin(Stdio::null())
         .stderr(Stdio::piped())
@@ -174,19 +274,18 @@ pub async fn start(port: u16) -> Result<(String, Tunnel), &'static str> {
     }
     #[cfg(windows)]
     cmd.creation_flags(0x08000000);
-    let mut child = cmd
-        .spawn()
-        .map_err(|_| "Não foi possível iniciar o cloudflared. Verifique a instalação.")?;
+    let mut child = cmd.spawn().map_err(|_| Failure::Other)?;
     #[cfg(windows)]
-    let job = Job::new(&child).ok_or(FAILED)?;
-    let mut lines = BufReader::new(child.stderr.take().ok_or(FAILED)?).lines();
+    let job = Job::new(&child).ok_or(Failure::Other)?;
+    let mut lines = BufReader::new(child.stderr.take().ok_or(Failure::Other)?).lines();
     let tunnel = Tunnel {
         child: Arc::new(Mutex::new(child)),
         _config: cfg,
         #[cfg(windows)]
         _job: job,
     };
-    let origin = timeout(Duration::from_secs(38), async {
+    let mut failure = Failure::Other;
+    let origin = timeout(limit, async {
         let mut url = None;
         while let Ok(Some(line)) = lines.next_line().await {
             if let Some(found) = extract_url(&line) {
@@ -195,13 +294,19 @@ pub async fn start(port: u16) -> Result<(String, Tunnel), &'static str> {
             if line.contains("Registered tunnel connection") && url.is_some() {
                 return url;
             }
+            if let Some(f) = classify(&line) {
+                failure = f;
+            }
         }
         None
     })
     .await
     .ok()
-    .flatten()
-    .ok_or(FAILED)?;
+    .flatten();
+    let Some(origin) = origin else {
+        // Dropping the tunnel stops this try's helper.
+        return Err(failure);
+    };
     tokio::spawn(async move { while let Ok(Some(_)) = lines.next_line().await {} });
     Ok((origin, tunnel))
 }
@@ -216,5 +321,28 @@ mod tests {
         );
         assert!(extract_url("https://app.trycloudflare.com.bad").is_none());
         assert!(extract_url("https://example.com").is_none());
+    }
+    #[test]
+    fn helper_errors() {
+        assert_eq!(
+            classify(
+                "failed to unmarshal quick Tunnel: invalid character 'e' looking for beginning of value"
+            ),
+            Some(Failure::Limited)
+        );
+        assert_eq!(
+            classify("ERR status 429 Too Many Requests"),
+            Some(Failure::Limited)
+        );
+        assert_eq!(
+            classify(
+                r#"failed to request quick Tunnel: Post "https://api.trycloudflare.com/tunnel": dial tcp: no such host"#
+            ),
+            Some(Failure::Offline)
+        );
+        assert_eq!(
+            classify("INF Requesting new quick Tunnel on trycloudflare.com..."),
+            None
+        );
     }
 }
