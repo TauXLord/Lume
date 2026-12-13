@@ -1,6 +1,6 @@
 [package]
 name = "lume-desktop"
-version = "2.0.0-beta.3"
+version = "2.0.0-beta.6"
 edition = "2024"
 rust-version = "1.88"
 description = "Lume • Tela e voz entre amigos"
@@ -17,7 +17,20 @@ tauri-build = { version = "2", features = [] }
 lume = { path = ".." }
 tauri = { version = "2", features = [] }
 tokio = { version = "1", features = ["sync"] }
+serde_json = "1"
+semver = "1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json"] }
+tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls"] }
+tauri-plugin-deep-link = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+
+# Saved sign-in in the system keychain.
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
 
 # Linux control window: native GTK, the same toolkit Tauri already links.
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.18"
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }

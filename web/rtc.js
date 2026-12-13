@@ -4,13 +4,13 @@ import {volume} from './audio.js';
 export class Mesh {
  constructor(id,ice,send,redraw,warn,blocked){
   Object.assign(this,{id,ice,send,redraw,warn,blocked});
-  this.peers=new Map();this.inbound=new Map();this.outbound=new Map();this.users=[];this.tracks=[null,null,null];
-  this.silent=false;this.attempts=new Map();this.addr=id=>this.users.find(u=>u.id===id)?.user||'id-'+id;
+  this.peers=new Map();this.inbound=new Map();this.outbound=new Map();this.users=[];this.tracks=[null,null,null,null];
+  this.silent=false;this.attempts=new Map();this.addr=id=>this.users.find(u=>u.id===id)?.uid||this.users.find(u=>u.id===id)?.user||'id-'+id;
  }
  connect(id){
   this.drop(id);
   const pc=new RTCPeerConnection({iceServers:this.ice,bundlePolicy:'max-bundle'});
-  const p={id,pc,queue:[],serial:Promise.resolve(),video:new MediaStream(),status:'connecting',ratio:1,rev:this.users.find(x=>x.id===id)?.rev};
+  const p={id,pc,queue:[],serial:Promise.resolve(),video:new MediaStream(),camera:new MediaStream(),status:'connecting',ratio:1,rev:this.users.find(x=>x.id===id)?.rev};
   this.peers.set(id,p);
   const alive=()=>this.peers.get(id)===p;p.alive=alive;
   p.signal=data=>{if(alive())this.send({t:'signal',to:id,data})};
@@ -30,6 +30,7 @@ export class Mesh {
   pc.ontrack=({track,transceiver})=>{
    if(!alive())return;
    const slot=pc.getTransceivers().indexOf(transceiver);
+   if(slot===3){p.camera.addTrack(track);track.onunmute=()=>{if(alive())this.redraw()}}
    if(slot===0){p.video.addTrack(track);track.onunmute=()=>{if(alive())this.redraw()}}
    if(slot===1||slot===2){
     const node=slot===1?p.audio:p.sound;
@@ -38,7 +39,7 @@ export class Mesh {
    this.redraw();
   };
   if(this.id<id){
-   for(const kind of ['video','audio','audio'])pc.addTransceiver(kind,{direction:'sendrecv'});
+   for(const kind of ['video','audio','audio','video'])pc.addTransceiver(kind,{direction:'sendrecv'});
    this.run(p,async()=>{
     await pc.setLocalDescription(await pc.createOffer());
     p.signal({description:pc.localDescription.toJSON()});
@@ -66,7 +67,7 @@ export class Mesh {
     if(pc.remoteDescription||data.description.type!==(id<this.id?'offer':'answer'))return;
     await pc.setRemoteDescription(data.description);
     const tr=pc.getTransceivers();
-    if(tr.length!==3||tr.map(x=>x.receiver.track.kind).join()!=='video,audio,audio')throw Error('Mídia incompatível');
+    if(!['video,audio,audio','video,audio,audio,video'].includes(tr.map(x=>x.receiver.track.kind).join()))throw Error('Mídia incompatível');
     if(id<this.id){
      tr.forEach(t=>t.direction='sendrecv');
      await pc.setLocalDescription(await pc.createAnswer());
@@ -83,9 +84,9 @@ export class Mesh {
  async apply(p){
   if(!p.alive()||p.pc.signalingState!=='stable'||!p.pc.remoteDescription)return;
   const tr=p.pc.getTransceivers(),level=this.outbound.get(p.id)||0;
-  for(let i=0;i<3;i++){
+  for(let i=0;i<tr.length;i++){
    const sender=tr[i]?.sender;if(!p.alive()||!sender)return;
-   const track=(i===1||level)?this.tracks[i]:null;
+   const track=(i===1||i===3||level)?this.tracks[i]||null:null;
    if(sender.track!==track){await sender.replaceTrack(track);if(i===0)p.last=''}
    if(i===0&&track){
     const goal=target(prefs,level,p.ratio),params=sender.getParameters();
@@ -106,6 +107,20 @@ export class Mesh {
   if(p.scheduled)return;
   p.scheduled=true;this.run(p,async()=>{p.scheduled=false;await this.apply(p)});
  }
+ async switchScreen(next){
+  const old=[this.tracks[0],this.tracks[2]];
+  const replace=async pair=>{
+   this.tracks[0]=pair[0];this.tracks[2]=pair[1];
+   const tasks=[...this.peers.values()].filter(p=>this.outbound.has(p.id)).map(p=>{
+    const job=p.serial.then(()=>this.apply(p));
+    p.serial=job.catch(()=>{});return job;
+   });
+   const results=await Promise.allSettled(tasks);
+   if(results.some(r=>r.status==='rejected'))throw Error('Não foi possível substituir a trilha.');
+  };
+  try{await replace([next.track,next.audio]);if(next.track.readyState!=='live')throw Error('Fonte encerrada.')}
+  catch(e){await replace(old);throw e}
+ }
  update(tracks){this.tracks=tracks;for(const p of this.peers.values())this.schedule(p)}
  mix(p){
   const u=this.users.find(u=>u.id===p.id);
@@ -122,6 +137,7 @@ export class Mesh {
  mixAll(){for(const p of this.peers.values())this.mix(p)}
  sync(users=this.users){
   this.users=users;
+  if(this.chatOnly)return;
   const self=users.find(u=>u.id===this.id);
   for(const [id,p] of this.peers){
    const remote=users.find(x=>x.id===id);
@@ -131,7 +147,7 @@ export class Mesh {
    if(u.id===this.id||!u.active)continue;
    if(!u.screen)this.inbound.delete(u.id);
    if(!self?.screen)this.outbound.delete(u.id);
-   const wanted=(this.id<4&&u.id<4)||u.mic||self?.mic||this.outbound.get(u.id)||this.inbound.get(u.id);
+   const wanted=(this.id<4&&u.id<4)||u.camera||self?.camera||u.mic||self?.mic||this.outbound.get(u.id)||this.inbound.get(u.id);
    if(!wanted){this.drop(u.id);continue}
    const p=this.peers.get(u.id)||this.connect(u.id);
    this.mix(p);this.schedule(p);
@@ -166,7 +182,7 @@ export class Mesh {
   const p=this.peers.get(id);if(!p)return;
   this.peers.delete(id);clearTimeout(p.timer);clearTimeout(p.retry);
   p.pc.close();for(const node of [p.audio,p.sound]){node.pause();node.srcObject=null;node.remove()}
-  p.video.getTracks().forEach(t=>t.stop());
+  [...p.video.getTracks(),...p.camera.getTracks()].forEach(t=>t.stop());
  }
  close(){for(const id of this.peers.keys())this.drop(id);this.inbound.clear();this.outbound.clear()}
 }

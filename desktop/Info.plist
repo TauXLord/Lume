@@ -4,6 +4,8 @@
 <dict>
   <key>NSMicrophoneUsageDescription</key>
   <string>O Lume usa o microfone somente quando você liga a voz na sala.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>O Lume usa a câmera somente quando você liga o vídeo na sala.</string>
   <key>NSLocalNetworkUsageDescription</key>
   <string>O Lume usa a rede local para salas entre computadores da mesma rede.</string>
 </dict>

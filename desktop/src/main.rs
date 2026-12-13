@@ -4,9 +4,13 @@
 // a small native GTK window stays open and the room opens in the browser.
 // No window gets Tauri IPC: the page talks only to the core.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod updates;
+mod vault;
+use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager, RunEvent, Url};
-use tokio::sync::mpsc;
+use tauri_plugin_deep_link::DeepLinkExt;
+use tokio::sync::{broadcast, mpsc};
 
 /// The system webview can run the call (WebRTC and screen capture).
 const IN_WINDOW: bool = cfg!(any(windows, target_os = "macos"));
@@ -20,6 +24,37 @@ struct Current {
 struct Desktop {
     app: AppHandle,
     restart: mpsc::UnboundedSender<()>,
+    events: broadcast::Sender<Value>,
+    updates: Arc<updates::Updates>,
+    /// Invitation from a lume:// link that no page has received yet.
+    pending: Mutex<Option<String>>,
+}
+
+impl Desktop {
+    /// lume://join/<invite>: hands the invitation to the open page, which
+    /// asks for confirmation before it requests entry.
+    fn invite(&self, url: &str) {
+        if !url.starts_with("lume://join/") || url.len() >= 700 {
+            return;
+        }
+        let delivered = self
+            .events
+            .send(json!({"kind": "join", "url": url}))
+            .is_ok_and(|n| n > 0);
+        if !delivered {
+            *self.pending.lock().unwrap() = Some(url.to_string());
+        }
+        #[cfg(any(windows, target_os = "macos"))]
+        if let Some(w) = self.app.get_webview_window("main") {
+            let _ = w.unminimize();
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
+        #[cfg(target_os = "linux")]
+        if !delivered {
+            linux::open_room(&self.app)
+        }
+    }
 }
 impl lume::Shell for Desktop {
     fn kind(&self) -> &'static str {
@@ -50,6 +85,36 @@ impl lume::Shell for Desktop {
     }
     fn restart(&self) {
         let _ = self.restart.send(());
+    }
+    fn features(&self) -> &'static [&'static str] {
+        &["vault", "updates", "join"]
+    }
+    fn call(&self, op: &str, args: Value) -> lume::ShellReply {
+        let op = op.to_string();
+        let app = self.app.clone();
+        let events = self.events.clone();
+        let updates = self.updates.clone();
+        let pending = if op == "pending" {
+            self.pending.lock().unwrap().take()
+        } else {
+            None
+        };
+        Box::pin(async move {
+            match op.as_str() {
+                "vault" => tauri::async_runtime::spawn_blocking(move || vault::call(&args))
+                    .await
+                    .map_err(|_| "Cofre indisponível.".to_string())?,
+                "inCall" => {
+                    updates.set_in_call(args["active"] != false);
+                    Ok(Value::Null)
+                }
+                "pending" => Ok(json!(pending)),
+                _ => updates.run(&app, &events, &op, &args).await,
+            }
+        })
+    }
+    fn events(&self) -> Option<broadcast::Receiver<Value>> {
+        Some(self.events.subscribe())
     }
 }
 
@@ -111,6 +176,21 @@ mod linux {
         });
     }
 
+    thread_local! {
+        static WINDOW: RefCell<Option<gtk::Window>> = const { RefCell::new(None) };
+    }
+
+    /// Brings the control window to the front.
+    pub fn present(app: &AppHandle) {
+        let _ = app.run_on_main_thread(|| {
+            WINDOW.with(|w| {
+                if let Some(w) = &*w.borrow() {
+                    w.present()
+                }
+            })
+        });
+    }
+
     /// Must run on the main thread, where Tauri initialized GTK.
     pub fn window(app: &AppHandle) {
         let win = gtk::Window::new(gtk::WindowType::Toplevel);
@@ -155,12 +235,11 @@ mod linux {
         win.add(&column);
         win.show_all();
         STATUS.with(|s| *s.borrow_mut() = Some(state));
+        WINDOW.with(|w| *w.borrow_mut() = Some(win));
     }
 }
 
-async fn supervise(app: AppHandle) {
-    let (tx, mut restart) = mpsc::unbounded_channel();
-    let shell = Arc::new(Desktop { app: app.clone(), restart: tx });
+async fn supervise(app: AppHandle, shell: Arc<Desktop>, mut restart: mpsc::UnboundedReceiver<()>) {
     loop {
         let core = match lume::start(lume::Options {
             capacity: lume::capacity_from_env(),
@@ -209,10 +288,44 @@ async fn supervise(app: AppHandle) {
 fn main() {
     let app = tauri::Builder::default()
         .manage(Current::default())
+        // A second launch, for example from a lume:// link, hands its
+        // arguments to the running app and exits. Must come first.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            #[cfg(any(windows, target_os = "macos"))]
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+            #[cfg(target_os = "linux")]
+            linux::present(app);
+        }))
+        .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
+            let (tx, restart) = mpsc::unbounded_channel();
+            let shell = Arc::new(Desktop {
+                app: app.handle().clone(),
+                restart: tx,
+                events: broadcast::channel(32).0,
+                updates: Arc::default(),
+                pending: Mutex::new(None),
+            });
+            app.manage(shell.clone());
             #[cfg(target_os = "linux")]
             linux::window(app.handle());
-            tauri::async_runtime::spawn(supervise(app.handle().clone()));
+            // The link that started the app, then links while it runs.
+            if let Ok(Some(urls)) = app.deep_link().get_current()
+                && let Some(url) = urls.first()
+            {
+                shell.invite(url.as_str())
+            }
+            let links = shell.clone();
+            app.deep_link().on_open_url(move |event| {
+                for url in event.urls() {
+                    links.invite(url.as_str())
+                }
+            });
+            tauri::async_runtime::spawn(supervise(app.handle().clone(), shell, restart));
             Ok(())
         })
         .build(tauri::generate_context!())

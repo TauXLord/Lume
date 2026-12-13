@@ -26,13 +26,18 @@ export async function microphone(ended,speaking,signal){
  ctx=new AudioContext({latencyHint:'interactive'});await ctx.resume();signal?.throwIfAborted();
  const src=ctx.createMediaStreamSource(stream),gain=ctx.createGain(),meter=ctx.createAnalyser();dest=ctx.createMediaStreamDestination();
  meter.fftSize=512;src.connect(meter);src.connect(gain).connect(dest);
- const samples=new Float32Array(meter.fftSize);let hold=0,on=false;
+ const dsp=globalThis.lumeMedia?.make();
+ const samples=dsp?new Float32Array(dsp.memory.buffer,dsp.samples(),512):new Float32Array(meter.fftSize);
+ let hold=0,on=false;
  function tick(){
   meter.getFloatTimeDomainData(samples);
-  let energy=0;for(const f of samples)energy+=f*f;
-  const db=20*Math.log10(Math.max(.000001,Math.sqrt(energy/samples.length)));
-  if(db>(prefs.gate>0?-68+.52*prefs.gate:-48))hold=4;
-  const next=hold-->0;
+  if(dsp) hold=dsp.voice(prefs.gate,hold);
+  else{
+   let energy=0;for(const f of samples)energy+=f*f;
+   const db=20*Math.log10(Math.max(.000001,Math.sqrt(energy/samples.length)));
+   hold=db>(prefs.gate>0?-68+.52*prefs.gate:-48)?4:Math.max(0,hold-1);
+  }
+  const next=hold>0;
   gain.gain.setTargetAtTime((prefs.gate===0||next)?prefs.gain/100:0,ctx.currentTime,.018);
   if(next!==on){on=next;speaking(next)}
  }
@@ -43,8 +48,8 @@ export async function microphone(ended,speaking,signal){
 }
 export async function mix(ids,mode,lost){
  const ctx=new AudioContext({sampleRate:48000,latencyHint:'interactive'});
- let dest;
- function close(){window.lume.pcm(null);window.lume.stop().catch(()=>{});if(dest)stop(dest.stream);ctx.close().catch(()=>{})}
+ const group=crypto.randomUUID();let dest;
+ function close(){window.lume.pcm(group,null);window.lume.stopMix(group).catch(()=>{});if(dest)stop(dest.stream);ctx.close().catch(()=>{})}
  try{
  await ctx.audioWorklet.addModule('/pcm.js');await ctx.resume();
  dest=ctx.createMediaStreamDestination();
@@ -53,11 +58,11 @@ export async function mix(ids,mode,lost){
  const node=new AudioWorkletNode(ctx,'lume-pcm',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});
  node.connect(dest);nodes.set(id,node);
  }
- window.lume.pcm((id,buf)=>{
+ window.lume.pcm(group,(id,buf)=>{
  if(!buf){lost();return}
  nodes.get(id)?.port.postMessage(new Float32Array(buf,8),[buf]);
  });
- await window.lume.audio(ids,mode);
+ await window.lume.audio(ids,mode,group);
  return {track:dest.stream.getAudioTracks()[0],close};
  }catch(err){close();throw err}
 }

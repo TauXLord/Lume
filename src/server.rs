@@ -10,7 +10,7 @@ use axum::{
     routing::get,
 };
 use crate::{
-    lan, native,
+    accounts, lan, native,
     room::{Event, Room, clean_name, matches, secret},
     tunnel,
 };
@@ -43,7 +43,23 @@ pub trait Shell: Send + Sync + 'static {
     }
     /// The page asked for a new room. The shell replaces this core.
     fn restart(&self) {}
+    /// Extra operations this shell offers to the host page, such as
+    /// "vault", "updates" and "join". The page only sees what is listed.
+    fn features(&self) -> &'static [&'static str] {
+        &[]
+    }
+    /// Runs one of the operations named in [`Shell::features`].
+    fn call(&self, _op: &str, _args: Value) -> ShellReply {
+        Box::pin(std::future::ready(Err("Operação indisponível.".into())))
+    }
+    /// Messages for the host page: update progress, invitations from links.
+    fn events(&self) -> Option<tokio::sync::broadcast::Receiver<Value>> {
+        None
+    }
 }
+
+pub type ShellReply =
+    std::pin::Pin<Box<dyn std::future::Future<Output = Result<Value, String>> + Send>>;
 
 pub struct Options {
     /// Room capacity. Use [`capacity_from_env`] for the default.
@@ -85,6 +101,7 @@ pub(crate) struct Server {
     limit: usize,
     helpers: Mutex<Vec<tunnel::Killer>>,
     pub(crate) bridge: Option<native::Bridge>,
+    pub(crate) directory: accounts::Directory,
 }
 impl Server {
     fn set(&self, level: u8) {
@@ -147,6 +164,14 @@ struct Hello {
     name: String,
     key: String,
     #[serde(default)]
+    uid: String,
+    #[serde(default)]
+    proof: String,
+    #[serde(default)]
+    friends: Vec<String>,
+    #[serde(default)]
+    blocked: Vec<String>,
+    #[serde(default)]
     online: bool,
     #[serde(default)]
     lan: Option<std::net::Ipv4Addr>,
@@ -190,7 +215,7 @@ async fn guard(State(e): State<Endpoint>, req: axum::extract::Request, next: Nex
         ("x-content-type-options", "nosniff"),
         (
             "permissions-policy",
-            "camera=(), microphone=(self), display-capture=(self), geolocation=()",
+            "camera=(self), microphone=(self), display-capture=(self), geolocation=()",
         ),
         ("cross-origin-resource-policy", "same-origin"),
     ] {
@@ -203,7 +228,7 @@ async fn guard(State(e): State<Endpoint>, req: axum::extract::Request, next: Nex
         ""
     };
     let csp = format!(
-        "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' {ws}{extra}; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+        "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' {ws}{extra}; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     );
     h.insert(
         header::CONTENT_SECURITY_POLICY,
@@ -216,9 +241,11 @@ async fn upgrade(State(e): State<Endpoint>, headers: HeaderMap, ws: WebSocketUpg
     let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok());
     let client = !e.admin
         && origin.is_some_and(|s| {
-            s.strip_prefix("http://127.0.0.1:")
-                .and_then(|p| p.parse::<u16>().ok())
-                .is_some_and(|p| p >= 1024)
+            // The mobile client loads its own copy of the page.
+            matches!(s, "https://localhost" | "capacitor://localhost")
+                || s.strip_prefix("http://127.0.0.1:")
+                    .and_then(|p| p.parse::<u16>().ok())
+                    .is_some_and(|p| p >= 1024)
         });
     if wanted.is_none() || (origin != wanted.as_deref() && !client) {
         return StatusCode::FORBIDDEN.into_response();
@@ -292,7 +319,70 @@ fn routes(server: Arc<Server>, admin: bool) -> Router {
             "/native.js",
             asset!("native.js", "text/javascript; charset=utf-8"),
         )
+        .route(
+            "/media.js",
+            asset!("media.js", "text/javascript; charset=utf-8"),
+        )
+        .route(
+            "/identity.js",
+            asset!("identity.js", "text/javascript; charset=utf-8"),
+        )
+        .route(
+            "/admin.js",
+            asset!("admin.js", "text/javascript; charset=utf-8"),
+        )
+        .route(
+            "/camera.js",
+            asset!("camera.js", "text/javascript; charset=utf-8"),
+        )
+        .route(
+            "/diagnostics.js",
+            asset!("diagnostics.js", "text/javascript; charset=utf-8"),
+        )
+        .route(
+            "/effects.js",
+            asset!("effects.js", "text/javascript; charset=utf-8"),
+        )
+        .route(
+            "/updates.js",
+            asset!("updates.js", "text/javascript; charset=utf-8"),
+        )
+        // Voice detection and bitrate decisions, compiled from dsp/lib.rs.
+        .route(
+            "/media.wasm",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "application/wasm")],
+                    &include_bytes!(concat!(env!("OUT_DIR"), "/media.wasm"))[..],
+                )
+            }),
+        )
+        .route(
+            "/summary",
+            get(|State(e): State<Endpoint>| async move {
+                axum::Json(
+                    e.server
+                        .room
+                        .lock()
+                        .unwrap()
+                        .as_ref()
+                        .map(|r| r.summary())
+                        .unwrap_or(Value::Null),
+                )
+            }),
+        )
         .route("/ws", get(upgrade));
+    // Accounts live on the host computer. Only the host page, with its key,
+    // reaches them. Guests sign in through their own Lume.
+    let router = if admin {
+        router.route(
+            "/account",
+            axum::routing::post(accounts::local)
+                .layer(axum::extract::DefaultBodyLimit::max(32768)),
+        )
+    } else {
+        router
+    };
     let router = if admin && e.server.bridge.is_some() {
         router
             .route("/native", get(native::upgrade))
@@ -345,9 +435,35 @@ async fn session(e: Endpoint, mut ws: WebSocket) {
     let Ok(Some(Ok(Message::Text(msg)))) = timeout(Duration::from_secs(8), ws.recv()).await else {
         return;
     };
+    // Signed-in people first ask for a challenge and answer with a signature
+    // made by their account key. The challenge names this room's address.
+    let mut challenge = String::new();
+    let msg = if msg.as_str() == "identify" {
+        challenge = format!(
+            "lume-join-v1|{}|{}",
+            origin_for(&e).unwrap_or_default(),
+            secret()
+        );
+        let ask = json!({"t":"challenge","challenge":challenge}).to_string();
+        if ws.send(Message::Text(ask.into())).await.is_err() {
+            return;
+        }
+        let Ok(Some(Ok(Message::Text(next)))) = timeout(Duration::from_secs(15), ws.recv()).await
+        else {
+            return;
+        };
+        next
+    } else {
+        msg
+    };
     let Ok(hello) = serde_json::from_str::<Hello>(&msg) else {
         return;
     };
+    if !hello.uid.is_empty()
+        && (challenge.is_empty() || !accounts::verify(&hello.uid, &hello.proof, &challenge))
+    {
+        return reject(&mut ws, "Assinatura da conta inválida.").await;
+    }
     let Some(name) = clean_name(&hello.name) else {
         return reject(
             &mut ws,
@@ -417,7 +533,7 @@ async fn session(e: Endpoint, mut ws: WebSocket) {
         } else {
             format!("http://127.0.0.1:{}", server.guest_port)
         };
-        *server.room.lock().unwrap() = Some(Room::new(
+        let mut room = Room::new(
             name,
             tx,
             origin,
@@ -427,7 +543,12 @@ async fn session(e: Endpoint, mut ws: WebSocket) {
             ),
             pin,
             server.limit,
-        ));
+        );
+        if !room.setup(hello.uid, hello.friends, hello.blocked) {
+            server.set(HALTED);
+            return reject(&mut ws, "Não foi possível recuperar as permissões da sala.").await;
+        }
+        *server.room.lock().unwrap() = Some(room);
         Ok((0, 0))
     } else {
         server
@@ -436,7 +557,7 @@ async fn session(e: Endpoint, mut ws: WebSocket) {
             .unwrap()
             .as_mut()
             .ok_or("Sala encerrada.")
-            .and_then(|r| r.request(&hello.key, name, tx))
+            .and_then(|r| r.join(&hello.key, name, tx, hello.uid))
     };
     let (id, rev) = match connection {
         Ok(v) => v,
@@ -538,8 +659,12 @@ pub async fn start(opts: Options) -> io::Result<Core> {
         state,
         limit: opts.capacity.clamp(2, 128),
         helpers: Mutex::new(Vec::new()),
-        bridge: opts.shell.map(|shell| native::Bridge::new(shell, opts.data_dir)),
+        bridge: opts
+            .shell
+            .map(|shell| native::Bridge::new(shell, opts.data_dir.clone())),
+        directory: accounts::Directory::new(),
     });
+    accounts::init(opts.data_dir.as_deref());
     let url = format!("{}/#h={}", s.host_origin, s.key);
     let owner = routes(s.clone(), true);
     let visitors = routes(s.clone(), false);

@@ -2,14 +2,14 @@ import {prefs} from './settings.js';
 import {mix,stop} from './audio.js';
 export async function sizing(video){
  const h=prefs.height;
- await video.applyConstraints({width:{max:Math.round(h*16/9)},height:{max:h},frameRate:{max:prefs.fps,ideal:prefs.fps}});
+ await video.applyConstraints({...(h?{height:{max:h}}:{}),frameRate:{max:prefs.fps,ideal:prefs.fps}});
 }
 export async function capture({mode,ids,device,surface},ended,warn,signal,changed){
  let screen,extra,processing,cancelled=false;
  const close=()=>{
   if(cancelled)return;
   cancelled=true;signal?.removeEventListener('abort',close);
-  stop(screen);stop(extra);processing?.close();window.lume?.stop().catch(()=>{});
+  stop(screen);stop(extra);processing?.close();
  };
  const check=(stream,processor)=>{
   if(!cancelled&&!signal?.aborted)return;

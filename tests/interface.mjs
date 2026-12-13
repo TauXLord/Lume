@@ -75,3 +75,34 @@ test('interrupção tardia da permissão de tela e microfone',async()=>{
   if(win)globalThis.window=win;else delete globalThis.window;
  }
 });
+test('convites curtos, alias, protocolo e navegador',()=>{
+ const link='https://hello.trycloudflare.com/#i=Draco.abcdABCD0123-_89';
+ assert.deepEqual(invitation('lume://join/'+encodeURIComponent(link)),invitation(link));
+ assert.throws(()=>invitation('https://hello.trycloudflare.com/#i=Draco'));
+ assert.throws(()=>invitation('lume://join/'+encodeURIComponent('https://invalid.example/#i=Draco.abcdABCD0123-_89')));
+});
+test('UHD, nativa, ultrawide e limite independente',async()=>{
+ const {sizing}=await import('../web/capture.js');
+ for(const h of [480,720,1080,1440,2160,0]){
+  const p={height:h,fps:120,bitrate:14};
+  assert.equal(target(p,2).rate,14000000);
+  assert.equal(target(p,1).height,360);
+  Object.assign(prefs,p);
+  await sizing({applyConstraints:async c=>{
+   assert.equal(c.width,undefined);assert.equal(c.height?.max,h||undefined);
+   assert.equal(c.frameRate.max,120);
+  }});
+ }
+});
+import {summarize} from '../web/diagnostics.js';
+test('relatório de RTP, unidades decimais e exclusão de dados privados',()=>{
+ const video={type:'outbound-rtp',kind:'video',id:'private-track',timestamp:1,bytesSent:2000,codecId:'c',framesEncoded:50,totalEncodeTime:.25};
+ const data=new Map([['t',video],['c',{mimeType:'video/VP9'}],['pair',{type:'candidate-pair',nominated:true,state:'succeeded',localCandidateId:'secret',currentRoundTripTime:.125}],['secret',{address:'192.0.2.5',candidateType:'relay'}]]);
+ const first=summarize(data);
+ assert.equal(first.report.up.Mbps,undefined);
+ video.timestamp+=2000;video.bytesSent+=2000000;
+ const {report}=summarize(data,first.samples);
+ assert.equal(report.tracks[0].Mbps,8);assert.equal(report.tracks[0].MBps,1);
+ assert.equal(report.tracks[0].encodeMs,5);assert.equal(report.route,'TURN');assert.equal(report.rttMs,125);
+ assert.doesNotMatch(JSON.stringify(report),/private-track|secret|192\.0\.2/);
+});

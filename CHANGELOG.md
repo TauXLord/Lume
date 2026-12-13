@@ -1,0 +1,38 @@
+# Histórico do Lume
+
+## 2.0.0-beta.6
+
+- Electron substituído por Tauri 2 em todo o app. O núcleo Rust roda dentro do processo do app e a página fala com ele pela ponte `/native` no loopback, sem IPC do Tauri na janela.
+- Atualizador reescrito em Rust com o plugin oficial do Tauri: consulta às releases do GitHub por canal, download com assinatura minisign conferida pela chave embutida, instalação só fora da chamada.
+- Convites `lume://join/` com instância única: um link aberto com o Lume em execução vai para a janela atual.
+- Login lembrado no cofre do sistema (Windows, macOS e Linux), métricas de CPU e memória medidas em Rust e proxy do diretório de contas no núcleo.
+- Detecção de voz e decisão de bitrate em Rust compilado para WebAssembly, servido pelo núcleo a todas as páginas.
+- Captura de som de aplicativos com grupos de mixagem, para trocar a janela compartilhada sem interromper o áudio.
+- A prévia Native da beta 5 foi incorporada ao app principal. No Linux a sala abre no navegador, com voz e vídeo, em vez do modo só texto do WebKitGTK.
+- Mesma pasta de dados das betas em Electron: contas, políticas e preferências continuam. Instale a beta 6 manualmente uma vez.
+
+## 2.0.0-beta.5 (prévia Native)
+
+- Prévia experimental com Tauri 2 ao lado da beta 4 em Electron, com processamento de voz em Rust e WebAssembly.
+
+## 2.0.0-beta.4 em revisão
+
+- Atualizador desktop com par Ed25519 temporário por execução, prova Sigstore do workflow e conferência do tamanho e SHA-256 antes de abrir o pacote.
+- Nova consulta ao trocar de canal ou ativar o download automático. Descarte de pacotes incompatíveis com o canal e nova tentativa após falha de integridade.
+- Compilação assinada de teste em release/beta. Ensaio de atualização com artefatos reais e transporte simulado, sem publicação automática.
+- Instale a beta 4 manualmente uma vez. A beta 3 distribuída não tem a cadeia de confiança necessária.
+
+## 2.0.0-beta.3
+
+- Cadastro opcional e sessões independentes da sala, com recuperação, contatos, bloqueio e cópia de segurança.
+- Permissões e configuração salvas por identidade do anfitrião. Aprovação manual por padrão, com entrada automática configurável.
+- Convites menores com apelido, limite, validade, rotação e protocolo de abertura do aplicativo.
+- Quarta trilha WebRTC para câmera, troca de fonte, prévia espelhada, resolução nativa, QHD, UHD, limite de bitrate e 120 FPS experimental.
+- Efeitos sintetizados, preferências de movimento, painel técnico e indicação de dispositivo.
+- Geração dos clientes Android e iOS, testes do PR, pacotes de desenvolvimento e verificação de manifesto assinado.
+
+A beta 3 altera a sinalização. Use clientes da mesma geração. A atualização de instalações da beta 2 requer a primeira instalação manual. Os arquivos de relatório e hashes da beta 2 documentam somente aquela versão.
+
+## 2.0.0-beta.2
+
+Base importada no commit 7377f11. Inclui voz, texto, tela com assinaturas seletivas, áudio por processo, TLS em rede local e túnel temporário.

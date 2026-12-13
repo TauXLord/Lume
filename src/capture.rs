@@ -42,19 +42,21 @@ impl Drop for Job {
 pub type Out = mpsc::Sender<Message>;
 pub const FRAME: usize = 3840; // 10 ms of stereo f32 at 48 kHz
 
-fn frame(id: i64, data: &[u8]) -> Message {
+// [i32 source][u32 group][f32 stereo samples]. A group is one mix; two can
+// run while the page swaps the shared window.
+fn frame(group: u32, id: i64, data: &[u8]) -> Message {
     let mut v = Vec::with_capacity(8 + data.len());
     v.extend_from_slice(&(id as i32).to_le_bytes());
-    v.extend_from_slice(&[0; 4]);
+    v.extend_from_slice(&group.to_le_bytes());
     v.extend_from_slice(data);
     Message::Binary(v.into())
 }
-fn ended(id: i64) -> Message {
-    Message::Text(format!(r#"{{"t":"ended","id":{id}}}"#).into())
+fn ended(group: u32, id: i64) -> Message {
+    Message::Text(format!(r#"{{"t":"ended","group":{group},"id":{id}}}"#).into())
 }
 /// Real-time audio: drop a frame instead of queueing when the page is slow.
-fn deliver(out: &Out, id: i64, data: &[u8]) {
-    let _ = out.try_send(frame(id, data));
+fn deliver(out: &Out, group: u32, id: i64, data: &[u8]) {
+    let _ = out.try_send(frame(group, id, data));
 }
 
 #[cfg(target_os = "linux")]
@@ -130,7 +132,7 @@ mod imp {
             monitor: format!("{name}.monitor"),
         })
     }
-    pub fn open(src: &Source, _exclude: bool, out: Out) -> Job {
+    pub fn open(src: &Source, _exclude: bool, group: u32, out: Out) -> Job {
         let mut cmd = Command::new(PAREC);
         if src.id >= 0 {
             cmd.arg(format!("--monitor-stream={}", src.id));
@@ -161,14 +163,14 @@ mod imp {
                     have += n;
                     let whole = have - have % 8;
                     if whole >= FRAME || have == buf.len() {
-                        deliver(&out, id, &buf[..whole]);
+                        deliver(&out, group, id, &buf[..whole]);
                         buf.copy_within(whole..have, 0);
                         have -= whole;
                     }
                 }
                 let _ = child.start_kill();
             }
-            let _ = out.send(ended(id)).await;
+            let _ = out.send(ended(group, id)).await;
         });
         Job(task.abort_handle())
     }
@@ -182,7 +184,7 @@ mod imp {
     pub async fn whole() -> io::Result<Source> {
         Err(io::Error::other("Indisponível"))
     }
-    pub fn open(src: &Source, exclude: bool, out: Out) -> Job {
+    pub fn open(src: &Source, exclude: bool, group: u32, out: Out) -> Job {
         let stop = Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
         let id = src.id;
@@ -190,9 +192,9 @@ mod imp {
         let pid = if id == -1 { std::process::id() } else { id as u32 };
         std::thread::spawn(move || {
             let _ = crate::system_audio::capture(pid, !exclude, &flag, |data| {
-                deliver(&out, id, data)
+                deliver(&out, group, id, data)
             });
-            let _ = out.blocking_send(ended(id));
+            let _ = out.blocking_send(ended(group, id));
         });
         Job(stop)
     }
@@ -210,10 +212,10 @@ mod imp {
     pub async fn whole() -> io::Result<Source> {
         Err(io::Error::other("Indisponível"))
     }
-    pub fn open(src: &Source, _: bool, out: Out) -> Job {
+    pub fn open(src: &Source, _: bool, group: u32, out: Out) -> Job {
         let id = src.id;
         Job(tokio::spawn(async move {
-            let _ = out.send(ended(id)).await;
+            let _ = out.send(ended(group, id)).await;
         })
         .abort_handle())
     }

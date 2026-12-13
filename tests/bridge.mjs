@@ -49,6 +49,11 @@ try{
  assert.ok(!bad.inbox.some(m=>m.t==='ready'));
  const n=await bridge(a);
  assert.equal(n.ready.shell,'browser');assert.equal(n.ready.prefs,true);assert.equal(n.ready.restart,false);
+ assert.deepEqual(n.ready.features,[]);assert.equal(n.ready.directory,'');
+ await assert.rejects(n.call('vault',{op:'read'}),/indisponível/);
+ await assert.rejects(n.call('remote',{op:'me'}),/Diretório/);
+ const m=await n.call('metrics');
+ assert.ok(m.workingSetMiB>0&&m.processes>=1&&m.version,'métricas '+JSON.stringify(m));
  console.log('OK • origem e chave conferidas pelo núcleo');
 
  assert.deepEqual(await n.call('load'),{});
@@ -68,7 +73,7 @@ try{
  const host=await open(a.origin.replace('http','ws')+'/ws',a.origin);
  host.ws.send(JSON.stringify({name:'Anfitriao',key:a.key,lan:'127.0.0.1'}));
  const invite=new URL((await until(()=>host.inbox.find(m=>m.t==='invite'),'convite')).url);
- const [,key,pin]=/^#i=([0-9a-f]{48})&p=([0-9a-f]{64})$/.exec(invite.hash);
+ const [,key,pin]=/^#i=([A-Za-z0-9_-]{16})&p=([0-9a-f]{64})$/.exec(invite.hash);
  const b=await core(),nb=await bridge(b);
  const wrong=await nb.call('relay',{origin:invite.origin,pin:'0'.repeat(64)});
  const w=await open(wrong.replace('http','ws')+'/ws',b.origin);
@@ -100,11 +105,20 @@ try{
   const app=apps.find(x=>/TomDeTeste/.test(x.label));assert.ok(app,'fonte de áudio listada '+JSON.stringify(apps)+' '+tone.exitCode);
   await assert.rejects(n.call('audio',{ids:[app.id+999],mode:'mix'}),/fechado/);
   await assert.rejects(n.call('audio',{ids:[app.id,app.id],mode:'mix'}),/dezesseis/);
-  await n.call('audio',{ids:[app.id],mode:'mix'});
+  const group=await n.call('audio',{ids:[app.id],mode:'mix'});
+  assert.ok(Number.isInteger(group)&&group>0,'grupo '+group);
   const frames=()=>n.inbox.filter(m=>m instanceof ArrayBuffer);
   await until(()=>frames().length>=20,'quadros de áudio');
   const f=frames().at(-1);
   assert.equal(new Int32Array(f,0,1)[0],app.id);
+  assert.equal(new DataView(f).getUint32(4,true),group);
+  // Swapping the shared window: a second mix runs, the first one stops.
+  const next=await n.call('audio',{ids:[app.id],mode:'mix'});
+  assert.notEqual(next,group);
+  await assert.rejects(n.call('audio',{ids:[app.id],mode:'mix'}),/troca/);
+  await n.call('stopMix',{group});await delay(300);
+  const mark=frames().length;await until(()=>frames().length>=mark+10,'quadros do novo grupo');
+  assert.ok(frames().slice(mark+2).every(x=>new DataView(x).getUint32(4,true)===next),'só o novo grupo');
   const samples=new Float32Array(f,8);let peak=0;for(const v of samples)peak=Math.max(peak,Math.abs(v));
   assert.ok(peak>.1,'amostras com som '+peak);
   await n.call('stop');await delay(300);const count=frames().length;await delay(500);

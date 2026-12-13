@@ -24,3 +24,8 @@ turn.conf
 Thumbs.db
 .idea/
 .vscode/
+*.sqlite3*
+
+/mobile/android/
+/mobile/ios/
+/mobile/www/

@@ -23,10 +23,19 @@ impl lume::Shell for Browser {
 
 #[tokio::main(worker_threads = 2)]
 async fn main() -> std::io::Result<()> {
+    let data = lume::default_data_dir();
+    lume::use_data_dir(data.as_deref());
+    // Shared account server for several devices. Put it behind HTTPS.
+    if std::env::args().any(|a| a == "--directory") {
+        return lume::directory_server().await;
+    }
+    if std::env::args().any(|a| a == "--backup") {
+        return lume::backup().map_err(std::io::Error::other);
+    }
     let core = lume::start(lume::Options {
         capacity: lume::capacity_from_env(),
         shell: Some(Arc::new(Browser(Mutex::default()))),
-        data_dir: lume::default_data_dir(),
+        data_dir: data,
     })
     .await?;
     println!("{}", lume::BANNER);

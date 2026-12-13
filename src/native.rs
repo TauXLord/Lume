@@ -37,15 +37,28 @@ pub struct Bridge {
     relays: Mutex<Vec<(String, relay::Target)>>,
     slots: Arc<Semaphore>,
     relay_slots: Arc<Semaphore>,
+    system: Mutex<Option<sysinfo::System>>,
+    http: reqwest::Client,
 }
 impl Bridge {
     pub fn new(shell: Arc<dyn Shell>, data: Option<PathBuf>) -> Self {
+        // HTTPS for the account directory uses the same ring provider as LAN.
+        #[allow(deprecated)]
+        let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
         Self {
             shell,
             data,
             relays: Mutex::new(Vec::new()),
             slots: Arc::new(Semaphore::new(2)),
             relay_slots: Arc::new(Semaphore::new(4)),
+            system: Mutex::new(sysinfo::System::new().ok()),
+            http: reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .connect_timeout(Duration::from_secs(10))
+                .timeout(Duration::from_secs(12))
+                .user_agent(concat!("Lume/", env!("CARGO_PKG_VERSION")))
+                .build()
+                .expect("Cliente HTTPS"),
         }
     }
 }
@@ -131,7 +144,17 @@ struct Request {
 #[derive(Default)]
 struct Conn {
     playing: Vec<Source>,
-    jobs: Vec<Job>,
+    // Mix groups. Two at most: the current one and the next while swapping.
+    jobs: std::collections::BTreeMap<u32, Vec<Job>>,
+    next: u32,
+}
+
+/// Shared account server, set with LUME_DIRECTORY. HTTPS origin only.
+fn directory() -> Option<String> {
+    let raw = std::env::var("LUME_DIRECTORY").ok()?;
+    let url = reqwest::Url::parse(&raw).ok()?;
+    let origin = url.origin().ascii_serialization();
+    (url.scheme() == "https" && raw.trim_end_matches('/') == origin).then_some(origin)
 }
 
 fn platform() -> &'static str {
@@ -165,6 +188,9 @@ async fn session(e: Endpoint, mut ws: WebSocket) {
         "processAudio": capture::supported(),
         "restart": bridge.shell.restartable(),
         "prefs": bridge.data.is_some(),
+        "version": env!("CARGO_PKG_VERSION"),
+        "features": bridge.shell.features(),
+        "directory": directory().unwrap_or_default(),
     });
     if ws.send(Message::Text(ready.to_string().into())).await.is_err() {
         return;
@@ -172,9 +198,26 @@ async fn session(e: Endpoint, mut ws: WebSocket) {
     let (out, mut feed) = mpsc::channel::<Message>(48);
     let mut conn = Conn::default();
     let mut stop = server.state.subscribe();
+    let mut events = bridge.shell.events();
     loop {
         let msg = tokio::select! {
             m = ws.recv() => m,
+            Some(event) = async {
+                match events.as_mut() {
+                    Some(rx) => loop {
+                        match rx.recv().await {
+                            Ok(v) => break Some(v),
+                            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                            Err(_) => break None,
+                        }
+                    },
+                    None => std::future::pending().await,
+                }
+            } => {
+                let text = json!({"t": "event", "event": event}).to_string();
+                if !matches!(timeout(Duration::from_secs(5), ws.send(Message::Text(text.into()))).await, Ok(Ok(()))) { break }
+                continue;
+            }
             Some(m) = feed.recv() => {
                 if !matches!(timeout(Duration::from_secs(5), ws.send(m)).await, Ok(Ok(()))) { break }
                 continue;
@@ -225,9 +268,15 @@ async fn handle(
                 .map(|s| json!({"id": s.id, "label": s.label}))
                 .collect())
         }
-        "audio" => audio(bridge, conn, out, &args).await.map(|_| Value::Null),
+        "audio" => audio(bridge, conn, out, &args).await.map(|g| json!(g)),
         "stop" => {
             conn.jobs.clear();
+            Ok(Value::Null)
+        }
+        "stopMix" => {
+            if let Some(g) = args["group"].as_u64() {
+                conn.jobs.remove(&(g as u32));
+            }
             Ok(Value::Null)
         }
         "indicator" => {
@@ -237,8 +286,14 @@ async fn handle(
                 _ => "",
             };
             let mic = if args["mic"] == true { " • MICROFONE LIGADO" } else { "" };
-            bridge.shell.indicator(&format!("Lume{screen}{mic}"));
+            let camera = if args["camera"] == true { " • CÂMERA LIGADA" } else { "" };
+            bridge.shell.indicator(&format!("Lume{screen}{mic}{camera}"));
             Ok(Value::Null)
+        }
+        "metrics" => Ok(metrics(bridge)),
+        "remote" => remote(bridge, args).await,
+        op if bridge.shell.features().iter().any(|f| owns(f, op)) => {
+            bridge.shell.call(op, args).await
         }
         "restart" if bridge.shell.restartable() => {
             conn.jobs.clear();
@@ -312,8 +367,88 @@ fn interfaces() -> Vec<String> {
     list
 }
 
-async fn audio(bridge: &Bridge, conn: &mut Conn, out: &capture::Out, args: &Value) -> Result<(), String> {
-    conn.jobs.clear();
+/// Which page operations belong to each shell feature.
+fn owns(feature: &str, op: &str) -> bool {
+    match feature {
+        "vault" => op == "vault",
+        "updates" => matches!(op, "check" | "download" | "install" | "inCall"),
+        "join" => op == "pending",
+        _ => false,
+    }
+}
+
+/// Process figures for the technical panel: this process and its children,
+/// which include the WebView on Windows.
+fn metrics(bridge: &Bridge) -> Value {
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate};
+    let mut lock = bridge.system.lock().unwrap();
+    let Some(sys) = lock.as_mut() else {
+        return json!({"os": platform(), "version": env!("CARGO_PKG_VERSION")});
+    };
+    sys.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing().with_cpu().with_memory().without_tasks(),
+    );
+    let me = Pid::from_u32(std::process::id());
+    let mut family = vec![me];
+    let mut i = 0;
+    while i < family.len() && family.len() < 256 {
+        let parent = family[i];
+        family.extend(
+            sys.processes()
+                .iter()
+                .filter(|(_, p)| p.parent() == Some(parent))
+                .map(|(pid, _)| *pid),
+        );
+        i += 1;
+    }
+    let (cpu, memory) = family
+        .iter()
+        .filter_map(|pid| sys.process(*pid))
+        .fold((0f32, 0u64), |(c, m), p| (c + p.cpu_usage(), m + p.memory()));
+    let uptime = sys.process(me).map_or(0, |p| p.run_time());
+    json!({
+        "os": platform(),
+        "arch": std::env::consts::ARCH,
+        "version": env!("CARGO_PKG_VERSION"),
+        "uptime": uptime,
+        "cpuPercent": (cpu * 10.).round() / 10.,
+        "workingSetMiB": memory / 1_048_576,
+        "processes": family.len(),
+        "runtime": format!("Rust • {}", bridge.shell.kind()),
+        "audioEngine": "Rust/WASM",
+    })
+}
+
+/// Account requests for a shared directory. The page never talks to it
+/// directly: the core only posts JSON to /account on the configured origin.
+async fn remote(bridge: &Bridge, args: Value) -> Reply {
+    let origin = directory().ok_or("Diretório HTTPS indisponível.")?;
+    if !args.is_object() || args.to_string().len() > 32768 {
+        return Err("Pedido inválido.".into());
+    }
+    let res = bridge
+        .http
+        .post(format!("{origin}/account"))
+        .json(&args)
+        .send()
+        .await
+        .map_err(|_| "Diretório indisponível.")?;
+    if !res.status().is_success() {
+        return Err("Diretório indisponível.".into());
+    }
+    let body = res.bytes().await.map_err(|_| "Diretório indisponível.")?;
+    if body.len() > 1_048_576 {
+        return Err("Resposta grande demais.".into());
+    }
+    serde_json::from_slice(&body).map_err(|_| "Resposta inválida.".into())
+}
+
+async fn audio(bridge: &Bridge, conn: &mut Conn, out: &capture::Out, args: &Value) -> Result<u32, String> {
+    if conn.jobs.len() >= 2 {
+        return Err("Encerre a troca de fonte em andamento.".into());
+    }
     let mode = args["mode"].as_str().unwrap_or("");
     let ids: Vec<i64> = args["ids"]
         .as_array()
@@ -357,9 +492,12 @@ async fn audio(bridge: &Bridge, conn: &mut Conn, out: &capture::Out, args: &Valu
         }
         picked
     };
-    conn.jobs = sources
+    conn.next = conn.next.wrapping_add(1).max(1);
+    let group = conn.next;
+    let jobs = sources
         .iter()
-        .map(|s| capture::open(s, exclude, out.clone()))
+        .map(|s| capture::open(s, exclude, group, out.clone()))
         .collect();
-    Ok(())
+    conn.jobs.insert(group, jobs);
+    Ok(group)
 }

@@ -1,7 +1,10 @@
-LUME 2 • BETA 3
+LUME 2 • BETA 6
 Voz e tela entre amigos
 
 Esta versão é experimental. Os pacotes ainda não têm assinatura de editor verificado. Confira o SHA-256 e a procedência antes de abrir. Se houver bloqueio de segurança, prefira compilar a partir do código. Não desligue as proteções do computador.
+
+NOVIDADES DA BETA 6
+Contas que não somem ao sair da sala, login lembrado no cofre do sistema, amigos e bloqueios. Configurações de administrador da sala com entrada automática, só amigos, só contas ou restrita. Convite que abre o Lume instalado e já pede a entrada. Câmera, inclusive câmeras virtuais do OBS. Qualidade acima de 1080p. Troca da janela compartilhada sem parar a transmissão. Sons com liga e desliga, animações e painel técnico. Atualização automática pelo GitHub em Configurações → Atualizações. Quem vem de uma beta em Electron instala esta por cima uma vez. Contas e ajustes continuam.
 
 COMO ENTRAR
 1. Instale o Lume e escolha um nome. O microfone e a tela começam desligados. No Windows e no Mac a sala aparece na janela do Lume. No Linux o Lume abre uma janela pequena e a sala no seu navegador. Deixe a janela pequena aberta durante a chamada.

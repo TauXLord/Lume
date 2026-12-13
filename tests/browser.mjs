@@ -69,6 +69,22 @@ try{
  let r=false;for(let i=0;i<30&&!r;i++){r=await probe();if(!r)await new Promise(x=>setTimeout(x,1000))}
  assert.ok(r,'vídeo e som recebidos');
  console.log(`OK • convidada recebe vídeo ${r.w}x${r.h} e o som do aplicativo, pico ${r.peak.toFixed(2)}`);
+ // Voice detection in Rust/WebAssembly, served by the core to both pages.
+ for(const p of [a,b])assert.ok(await p.evaluate(()=>!!globalThis.lumeMedia?.make().voice),'WebAssembly carregado');
+ console.log('OK • detecção de voz em Rust/WebAssembly nas duas páginas');
+
+ // Swap the shared window without stopping: the guest keeps video and sound.
+ await a.click('#swap');await a.waitForSelector('#picker:not([hidden])');
+ await a.selectOption('#audioMode','mix');
+ const again=a.locator('#apps label',{hasText:'JogoDeTeste'});await again.waitFor();
+ await again.locator('input').check();
+ const before=await a.evaluate(()=>document.querySelectorAll('#messages > div').length);
+ await a.click('#go');
+ await a.waitForFunction(()=>!document.getElementById('swap').hidden&&document.getElementById('sending').textContent==='Tela com áudio',null,{timeout:15000});
+ let s2=false;for(let i=0;i<20&&!s2;i++){s2=await probe();if(!s2)await new Promise(x=>setTimeout(x,1000))}
+ assert.ok(s2,'vídeo e som depois da troca');
+ assert.equal(await a.evaluate(()=>document.querySelectorAll('#messages > div').length),before);
+ console.log(`OK • troca de janela sem encerrar a transmissão, som pico ${s2.peak.toFixed(2)}`);
  assert.deepEqual(errors,[]);
  await a.click('#leave');await a.click('#dialog button.danger, #confirm').catch(()=>{});
  console.log('OK • sem erros de JavaScript');

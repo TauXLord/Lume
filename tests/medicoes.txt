@@ -117,3 +117,12 @@ Electron 45.7.0 sozinho: zip Linux 124 MB, zip Windows 159 MB
 Lume beta 3 .deb completo: 22.9 MiB, com cloudflared oficial; executável lume-desktop 8.5 MB com o núcleo
 App Linux parado com a sala no navegador: janela GTK nativa, PSS 80 MiB
 Versão intermediária com janela de controle em WebKitGTK: PSS 87 + 21 + 190 MiB, descartada
+
+BETA 6 (13/12/2026, mesmo contêiner Linux x86_64, núcleo release)
+- loopback.py 24 pessoas: aprovado; RSS 19,2 MiB inicial, 19,4 MiB máximo (debug).
+- loopback.py --stress 64: p50 1,90 ms, p95 4,72 ms; RSS 16,4 a 16,6 MiB.
+- bridge.mjs: métricas, grupos de mixagem (troca de janela), pico de som 0,40.
+- browser.mjs: vídeo 1280x720 e som do aplicativo, pico 0,55; troca de janela sem parar, pico 0,56; WebAssembly carregado nas duas páginas.
+- directory.py: conta, sala restrita, reabertura, logout, login e backup aprovados.
+- App Tauri Linux sob Xvfb: segunda execução com lume://join/ entregue à página; consulta de versões ao GitHub respondida; RSS do app 104 MiB.
+- Pacote .deb 25,5 MiB (cloudflared 40 MiB descompactado); lume-desktop 14,4 MB; assinatura de atualização com a mesma chave do app.
