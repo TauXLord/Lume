@@ -53,7 +53,9 @@ jobs:
       - name: Interface e voz em Rust/WebAssembly
         run: |
           node --test tests/interface.mjs
-          node tests/dsp.mjs "$(ls target/release/build/lume-*/out/media.wasm | head -1)"
+          wasm="$(find target -path '*release*' -name media.wasm | head -1)"
+          test -n "$wasm"
+          node tests/dsp.mjs "$wasm"
       - name: Dependências de teste
         run: |
           npm ci --prefix tests
