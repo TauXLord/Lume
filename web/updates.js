@@ -3,7 +3,7 @@ import { prefs, save } from './settings.js';
 
 export function updates() {
   const native = window.lume;
-  if (!native) return;
+  if (!native?.onUpdate) return;
   show('versions');
   let manual = false;
   let busy = false;

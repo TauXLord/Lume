@@ -29,3 +29,5 @@ Thumbs.db
 /mobile/android/
 /mobile/ios/
 /mobile/www/
+/native/target/
+/native/gen/

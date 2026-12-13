@@ -30,7 +30,11 @@ fn password(s: &str) -> Result<String> {
 fn valid(s: &str, h: &str) -> bool {
     PasswordHash::new(h).is_ok_and(|p| Argon2::default().verify_password(s.as_bytes(), &p).is_ok())
 }
+pub(crate) static DESKTOP_DATA: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 pub fn path() -> PathBuf {
+    if let Some(path) = DESKTOP_DATA.get() {
+        return path.clone();
+    }
     std::env::var_os("LUME_DATA")
         .map(PathBuf::from)
         .unwrap_or_else(|| {

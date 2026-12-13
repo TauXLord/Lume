@@ -26,7 +26,7 @@ function status(title,reason,pin=''){
  show('pin',!!pin);show('cancel',!!pin);txt('pin',pin);show('restart',closed&&!!(native||window.mobileLume));
 }
 function error(msg){
- native?.call(false);
+ native?.call?.(false);
  show('status',false);show('start');show('error');txt('error',msg);
  $('online').disabled=false;
 }
@@ -49,7 +49,7 @@ $('help').onclick=()=>panel('info');
 $('restart').onclick=()=>native?native.restart():location.reload();
 $('save').addEventListener('click',syncProfile);
 for(const id of ['close','back','save','understood'])$(id).onclick=()=>$('dialog').close();
-$('dialog').onclose=()=>{if(!$('picker').hidden&&!screen&&!choosing){sourceVersion++;audioVersion++;$('sources').replaceChildren();native?.stop()}};
+$('dialog').onclose=()=>{if(!$('picker').hidden&&!screen&&!choosing){sourceVersion++;audioVersion++;$('sources').replaceChildren();native?.stop?.()}};
 $('profile').onclick=()=>{
  for(const id of ['private','hideDevice'])$(id).checked=prefs[id];$('bio').value=prefs.bio;$('username').disabled=!!account;
  photo=prefs.avatar;txt('profileError','');$('username').value=prefs.user;
@@ -174,10 +174,10 @@ function cleanup(){
  epoch++;sourceVersion++;audioVersion++;captureRequest?.abort();microphoneRequest?.abort();clearTimeout(profileTimer);clearInterval(ticker);clearInterval(meter);
  closeCamera(false);grid?.clear();grid=null;mesh?.close();mesh=null;
  screen?.close();screen=null;mic?.close();mic=null;talking=false;
- native?.stop().catch(()=>{});controls();$('dialog').close();
+ native?.stop?.().catch(()=>{});controls();$('dialog').close();
 }
 function finish(reason){
- if(closed)return;closed=true;native?.call(false);clearTimeout(nextAttempt);clearTimeout(timeout);
+ if(closed)return;closed=true;native?.call?.(false);clearTimeout(nextAttempt);clearTimeout(timeout);
  send({t:'leave'});ws?.close();cleanup();sessionToken='';currentInvite='';$('link').value='';
  $('messages').replaceChildren();$('roster').replaceChildren();$('queue').replaceChildren();
  show('invite',false);show('roominfo',false);show('toast',false);
@@ -279,7 +279,7 @@ $('start').onsubmit=async e=>{
   if(host)target={origin:location.origin,key:localKey};
   else target=invitation(invited?location.origin+'/#i='+invited:$('address').value);
   if(window.mobileLume&&!target.host.endsWith('.trycloudflare.com'))throw Error('Use o convite de internet do anfitrião.');
-  if(target.pin){if(!native)throw Error('Abra o convite local no app Lume.');await native.pin(target.host,target.pin)}
+  if(target.pin){if(!native?.pin)throw Error('Este convite de rede local exige o Lume Electron.');await native.pin(target.host,target.pin)}
   prefs.name=name;
   if(!prefs.user)prefs.user=username(name).length>=2?username(name):'lume'+crypto.randomUUID().slice(0,6);
   save(true);endpoint=target.origin;
@@ -291,7 +291,7 @@ $('start').onsubmit=async e=>{
    hello.friends=ids('friend');hello.blocked=ids('blocked');
   }
   if(host&&!['local','online'].includes(route))hello.lan=route;
-  await native?.call(true);$('online').disabled=true;show('error',false);
+  await native?.call?.(true);$('online').disabled=true;show('error',false);
   status(host?'Abrindo a sala…':'Enviando pedido…',hello.online?'Criando um link temporário. Isso pode levar alguns segundos.':'Conectando ao Lume.');
   connect();
  }catch(err){error(report(err))}
@@ -369,11 +369,11 @@ $('swap').onclick=()=>selectSource();
 async function selectSource(){
  if(choosing)return;
  if(!navigator.mediaDevices?.getDisplayMedia)return toast('Este dispositivo não oferece captura de tela.');
- const sources=++sourceVersion;selectedIndex=-1;$('go').disabled=!!native;
+ const sources=++sourceVersion;selectedIndex=-1;$('go').disabled=!!native?.sources;
  $('sources').replaceChildren();$('audioMode').replaceChildren();
  opt('audioMode','none','Sem áudio');
  opt('audioMode','system','Áudio do sistema');
- if(!native){
+ if(!native?.sources){
   opt('audioMode','tab','Som de uma aba');
   if(navigator.mediaDevices.getSupportedConstraints().windowAudio)opt('audioMode','window','Som de uma janela');
  }
@@ -384,7 +384,7 @@ async function selectSource(){
  }
  opt('audioMode','device','Entrada de áudio dedicada');
  optionsAudio();panel('picker');
- if(!native){
+ if(!native?.sources){
   txt('pickText','Escolha a fonte no seletor do navegador após clicar em Iniciar transmissão. Jogos em janela aparecem como janelas.');
   return;
  }
@@ -414,7 +414,7 @@ $('go').onclick=async()=>{
  const device=$('audioDevice').value;
  $('dialog').close();
  try{
-  const whole=platform==='linux'&&mode==='system';
+  const whole=native?.processAudio&&platform==='linux'&&mode==='system';
   let result;result=await capture({index:selectedIndex,mode:whole?'mix':mode,ids:whole?[-2]:ids,device,surface:mode==='tab'?'browser':'window'},()=>{if(screen===result)endCapture()},toast,captureRequest.signal,controls);
   if(closed||generation!==epoch){result.close();return}
   if(old){
@@ -425,6 +425,12 @@ $('go').onclick=async()=>{
  }catch(e){if(generation===epoch&&!closed)toast(report(e))}finally{choosing=false;captureRequest=null;controls();$('sources').replaceChildren()}
 };
 async function init(){
+ if(native?.nativeShell){
+  document.querySelector('.brand').append(el('span','tag','Native · Beta 5'));
+  txt('networkHelp','No Native, use convites de Internet ou teste neste computador. A rede privada com certificado fixado continua disponível no Lume Electron.');
+  txt('nativeHelp','Edição experimental com Tauri 2. Atualização manual. A captura de tela depende do seletor do sistema.');
+  show('nativeHelp');
+ }
  await load();updates();setupAdmin(send);await identity(localKey,()=>!!ws&&ws.readyState<2);effects(()=>!!screen?.audio||choosing&&!screen);diagnostics(()=>mesh);$('name').value=prefs.name;
  if(!window.isSecureContext||!window.RTCPeerConnection)return status('WebRTC indisponível','Abra o aplicativo ou use um navegador compatível com WebRTC.');
  if(window.mobileLume){
@@ -444,7 +450,7 @@ async function init(){
  if(!/^(?:[a-f0-9]{48}|(?:[a-zA-Z0-9-]{1,20}\.)?[a-zA-Z0-9_-]{16})$/.test(localKey||invited||'')){
   status('Convite incompleto','Abra o link completo recebido ou inicie o Lume de novo.');return;
  }
- if(native&&localKey){
+ if(native?.interfaces&&localKey){
   for(const ip of await native.interfaces().catch(()=>[]))opt('route',ip,'Rede local · '+ip);
  }
  changeRole(!!localKey);show('start');
@@ -452,7 +458,7 @@ async function init(){
   show('openApp');show('install');$('openApp').href='lume://join/'+encodeURIComponent(location.origin+'/#i='+invited);
   fetch('/summary').then(r=>r.json()).then(s=>{if(s){txt('title',s.name||'Sala privada');txt('intro',s.count+' de '+s.limit+' pessoas · '+(s.locked?'Sala trancada':s.mode==='approval'?'Entrada com aprovação':'Confirme para entrar'))}}).catch(()=>{});
  }
- if(native){
+ if(native?.onJoin){
   const receive=url=>{
    if(ws&&ws.readyState<2)return toast('Saia da sala antes de abrir outro convite.');
    try{const target=invitation(url);changeRole(false);$('address').value=url;txt('intro','Convite para '+target.host+'. Confirme a entrada abaixo.')}catch{error('Convite inválido.')}

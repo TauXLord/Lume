@@ -1,0 +1,22 @@
+LUME NATIVE • 2.0.0-beta.5 • PRÉVIA EXPERIMENTAL
+
+Extraia toda a pasta e abra Lume-Native. Mantenha cloudflared ao lado do
+aplicativo para criar convites de internet. No Windows x64, use o WebView2
+da Microsoft. No Linux x64, use WebKitGTK 4.1 com WebRTC e os plugins
+GStreamer, incluindo libnice. Conceda permissões de mídia apenas ao usar.
+O pacote não possui assinatura comercial. Não ignore bloqueios de segurança.
+
+Feche o Lume Electron antes de testar. A conta local usa os mesmos dados
+da Beta 4. Entre com sua senha. As preferências iniciais vêm do Electron,
+mas as mudanças desta edição ficam em um arquivo separado. A sessão salva
+usa o Gerenciador de Credenciais no Windows. No Linux a sessão é temporária.
+
+Escolha Internet ou Teste neste computador. Para entrar, cole o convite.
+Use o seletor de tela do sistema nos dispositivos que oferecem esse recurso.
+O vídeo, a câmera e o áudio dependem do WebView e dos dispositivos presentes.
+Nesta prévia ainda não há atualização automática, conta em diretório remoto,
+registro do protocolo, captura de áudio por processo ou rede local com PIN.
+A Beta 4 em Electron continua disponível para esses usos.
+
+Esta prévia não substitui a instalação da Beta 4. Para removê-la, feche o
+aplicativo e remova somente a pasta extraída. Preserve a pasta de dados.

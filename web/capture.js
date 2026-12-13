@@ -20,9 +20,9 @@ export async function capture({index,mode,ids,device,surface},ended,warn,signal,
  try{
  check();
  const wants=mode==='system'||mode==='tab'||mode==='window';
- if(window.lume && !await window.lume.arm(index,mode,ids))throw Error('Escolha uma fonte disponível.');
+ if(window.lume?.arm && !await window.lume.arm(index,mode,ids))throw Error('Escolha uma fonte disponível.');
  check();
- const video=window.lume?true:{displaySurface:surface};
+ const video=window.lume?.arm?true:{displaySurface:surface};
  screen=await navigator.mediaDevices.getDisplayMedia({video,audio:wants,systemAudio:mode==='system'?'include':'exclude',windowAudio:mode==='window'?'window':'exclude',selfBrowserSurface:'exclude',surfaceSwitching:'exclude'});
  check(screen);
  const track=screen.getVideoTracks()[0];track.onended=lost;

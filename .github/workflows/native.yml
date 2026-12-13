@@ -1,0 +1,56 @@
+name: Lume Native • Tauri 2
+on:
+  push:
+    branches: [dev/tauri-beta5]
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth gstreamer1.0-nice gstreamer1.0-plugins-bad gstreamer1.0-plugins-good
+      - run: rustup update stable
+      - run: rustup default stable
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            native/target
+          key: lume-native-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            lume-native-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-
+      - run: cargo test --release --locked --manifest-path native/Cargo.toml
+      - run: cargo build --release --locked --manifest-path native/Cargo.toml
+      - run: python scripts/native-package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.os }}
+          path: dist/Lume-Native-*.zip
+          if-no-files-found: error
+      - run: rustc --edition=2024 --target wasm32-unknown-unknown --crate-type=cdylib -Copt-level=3 -Cpanic=abort -Cstrip=symbols native/dsp/lib.rs -o media.wasm
+      - run: node tests/dsp.mjs media.wasm
+      - run: cargo build --release --locked --features qa --manifest-path native/Cargo.toml
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a python tests/native-window.py native/target/release/lume-native
+      - if: runner.os == 'Windows'
+        run: python tests/native-window.py native/target/release/lume-native.exe

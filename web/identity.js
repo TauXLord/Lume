@@ -59,7 +59,7 @@ async function forget() {
   token = '';
   txt('access', 'Conta');
   $('recoveryKey').value = '';
-  await native?.vault(null);
+  await native?.vault?.(null);
 }
 export async function proof(challenge, endpoint) {
   if (!account || !challenge.startsWith('lume-join-v1|' + endpoint + '|'))
@@ -94,7 +94,7 @@ function action(row, label, op, data) {
 function render() {
   show('loginPanel', !account);
   show('accountPanel', !!account);
-  show('rememberRow', !!native);
+  show('rememberRow', !!native?.vault);
   show('recoveryBox', !!$('recoveryKey').value);
   txt('access', account ? '@' + account.user : 'Conta');
   if (!account) return;
@@ -160,7 +160,7 @@ async function execute(op, data = {}) {
     if (result.account) account = result.account;
     if (result.token) {
       token = result.token;
-      if (native) {
+      if (native?.vault) {
         const ok = await native.vault($('remember').checked ? token : null);
         if ($('remember').checked && !ok)
           txt(
@@ -188,7 +188,7 @@ export async function identity(localKey, active) {
   key = localKey;
   inRoom = active;
   if (!key && !mobile?.directory) return;
-  remote = mobile?.directory || (await native?.directory());
+  remote = mobile?.directory || (await native?.directory?.());
   txt(
     'serverLabel',
     remote ||
@@ -236,7 +236,7 @@ export async function identity(localKey, active) {
       },
     );
   };
-  token = (await native?.vault().catch(() => null)) || '';
+  token = (await native?.vault?.().catch(() => null)) || '';
   if (token) {
     await execute('me');
     if (account) loadProfile();

@@ -7,6 +7,8 @@ export function target(p,level,ratio=1){
  return {height:low?Math.min(360,height):height,fps:low?15:fps,rate:Math.max(160000,Math.round(cap*ratio))};
 }
 export function adapt(ratio,loss,rtt,reason){
+ const media=globalThis.lume?.media;
+ if(media)return media.adapt(ratio,loss,rtt,reason==='cpu'?1:reason==='bandwidth'?2:0);
  if(loss>.07||rtt>450||reason==='cpu')return Math.max(.24,ratio*.70);
  if(loss>.025||rtt>240||reason==='bandwidth')return Math.max(.30,ratio*.88);
  return Math.min(1,ratio+.045);

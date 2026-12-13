@@ -26,13 +26,18 @@ export async function microphone(ended,speaking,signal){
  ctx=new AudioContext({latencyHint:'interactive'});await ctx.resume();signal?.throwIfAborted();
  const src=ctx.createMediaStreamSource(stream),gain=ctx.createGain(),meter=ctx.createAnalyser();dest=ctx.createMediaStreamDestination();
  meter.fftSize=512;src.connect(meter);src.connect(gain).connect(dest);
- const samples=new Float32Array(meter.fftSize);let hold=0,on=false;
+ const dsp=window.lume?.media?.make();
+ const samples=dsp?new Float32Array(dsp.memory.buffer,dsp.samples(),512):new Float32Array(meter.fftSize);
+ let hold=0,on=false;
  function tick(){
   meter.getFloatTimeDomainData(samples);
-  let energy=0;for(const f of samples)energy+=f*f;
-  const db=20*Math.log10(Math.max(.000001,Math.sqrt(energy/samples.length)));
-  if(db>(prefs.gate>0?-68+.52*prefs.gate:-48))hold=4;
-  const next=hold-->0;
+  if(dsp) hold=dsp.voice(prefs.gate,hold);
+  else{
+   let energy=0;for(const f of samples)energy+=f*f;
+   const db=20*Math.log10(Math.max(.000001,Math.sqrt(energy/samples.length)));
+   hold=db>(prefs.gate>0?-68+.52*prefs.gate:-48)?4:Math.max(0,hold-1);
+  }
+  const next=hold>0;
   gain.gain.setTargetAtTime((prefs.gate===0||next)?prefs.gain/100:0,ctx.currentTime,.018);
   if(next!==on){on=next;speaking(next)}
  }
