@@ -122,11 +122,15 @@ function redraw(){
  txt('count',users.length+'/'+capacity);
  txt('prompt',active.length?'Telas disponíveis':users.length<=1?'Tudo pronto por aqui':'Quem vai transmitir?');
  txt('sub',active.length?'Escolha Assistir ao lado de um participante.':users.length<=1?(local?'Abra o convite em outra aba para testar.':'Use Convidar para chamar seus amigos.'):'Use Compartilhar tela para iniciar sua transmissão.');
+ if(chatOnly){
+  txt('prompt','Modo de texto');
+  txt('sub','Este WebKit não disponibilizou áudio e vídeo. Para chamadas, feche o Lume e abra Lume-Navegador.');
+ }
  setButton('lock',locked?'lock-open':'lock-keyhole',locked?'Destrancar sala':'Trancar sala',locked?'Destrancar sala':'Trancar sala');
  people({users,me,mesh,inspect,host:users.find(u=>u.id===me)?.role>=2,requestView:watch,send,remove:u=>confirmAction('Remover participante?',u.name+' perderá o acesso à sessão. Tranque a sala para impedir novos pedidos.',()=>send({t:'remove',id:u.id}))});
  levels(mesh,me,talking);grid?.sync();
 }
-let camera=null;
+let camera=null,chatOnly=false;
 const closeCamera=cameraControls((track,notify)=>{
  const was=!!camera;camera=track;if(was!==!!track)cue(track?'cameraOn':'cameraOff');
  if(notify&&was!==!!track)send({t:'camera',on:!!track});
@@ -202,7 +206,8 @@ function message(m){
   started=true;deadline=attempt=0;me=m.id;local=m.local;lan=m.lan;capacity=m.limit;sessionToken=m.resume;
   users=[];profiles.clear();waiting=[];queue();
   mesh=new Mesh(me,m.ice,send,redraw,toast,()=>show('unlock'));mesh.silent=muted;
-  grid=new Grid({me,selected,mesh,watch,send,users:()=>users,self:()=>screen,stopOther:u=>send({t:'stop',id:u.id})});
+  mesh.chatOnly=chatOnly;
+  if(!chatOnly)grid=new Grid({me,selected,mesh,watch,send,users:()=>users,self:()=>screen,stopOther:u=>send({t:'stop',id:u.id})});
   show('room');show('lobby',false);show('roominfo');show('invite',host);show('hostTools',host);
   if(host)setButton('leave','phone-off','Encerrar sala');
   setButton('options','sliders-horizontal','Áudio e desempenho');
@@ -432,7 +437,12 @@ async function init(){
   show('nativeHelp');
  }
  await load();updates();setupAdmin(send);await identity(localKey,()=>!!ws&&ws.readyState<2);effects(()=>!!screen?.audio||choosing&&!screen);diagnostics(()=>mesh);$('name').value=prefs.name;
- if(!window.isSecureContext||!window.RTCPeerConnection)return status('WebRTC indisponível','Abra o aplicativo ou use um navegador compatível com WebRTC.');
+ if(native?.nativeShell && platform==='linux' && window.isSecureContext && !await native.rtcReady()){
+  chatOnly=true;
+  for(const id of ['camera','mic','sound','share'])show(id,false);
+  document.querySelector('.entry').prepend(el('p','fine','Modo de texto · Para usar voz e vídeo, feche o Lume e abra Lume-Navegador.'));
+ }
+ if(!window.isSecureContext||(!window.RTCPeerConnection&&!chatOnly))return status('WebRTC indisponível','Abra o aplicativo ou use um navegador compatível com WebRTC.');
  if(window.mobileLume){
   show('notificationsRow');$('notifications').checked=prefs.notifications;
   $('notifications').onchange=async()=>{

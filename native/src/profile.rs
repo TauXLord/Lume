@@ -68,7 +68,7 @@ async fn preferences(
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, not(feature = "qa")))]
 fn credential(input: Value) -> Option<Value> {
     let entry = keyring::Entry::new("app.lume.native.local", "session-v1").ok()?;
     let valid = |s: &str| s.len() == 48 && s.bytes().all(|b| b.is_ascii_hexdigit());
@@ -91,7 +91,7 @@ fn credential(input: Value) -> Option<Value> {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(any(not(windows), feature = "qa"))]
 fn credential(_: Value) -> Option<Value> {
     None
 }

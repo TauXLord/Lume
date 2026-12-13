@@ -556,6 +556,14 @@ async fn protect_native(
     res
 }
 
+#[cfg(target_os = "linux")]
+pub fn browser_desktop(data_dir: std::path::PathBuf) -> std::io::Result<()> {
+    accounts::DESKTOP_DATA
+        .set(data_dir)
+        .map_err(|_| std::io::Error::other("Núcleo já iniciado"))?;
+    cli()
+}
+
 pub async fn run_embedded(config: Embedded) -> std::io::Result<()> {
     accounts::DESKTOP_DATA
         .set(config.data_dir.clone())

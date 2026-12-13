@@ -137,6 +137,7 @@ export class Mesh {
  mixAll(){for(const p of this.peers.values())this.mix(p)}
  sync(users=this.users){
   this.users=users;
+  if(this.chatOnly)return;
   const self=users.find(u=>u.id===this.id);
   for(const [id,p] of this.peers){
    const remote=users.find(x=>x.id===id);

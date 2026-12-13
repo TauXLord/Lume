@@ -33,3 +33,4 @@ keyring = { version="3.6",features=["windows-native"] }
 
 [target.'cfg(target_os="linux")'.dependencies]
 webkit2gtk = { version="2.0.2",features=["v2_38"] }
+gtk = "0.18"

@@ -1,4 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
+#[cfg(target_os = "linux")]
+mod linux;
 mod profile;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use std::{io, path::PathBuf};
@@ -32,6 +34,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let data_dir = std::env::var_os("LUME_DATA")
         .map(PathBuf::from)
         .unwrap_or_else(|| dir.join("dados"));
+    #[cfg(all(target_os = "linux", not(feature = "qa")))]
+    if std::env::args().nth(1).as_deref() == Some("--browser") {
+        return Ok(lume::browser_desktop(data_dir)?);
+    }
     let (ready, receive) = oneshot::channel();
     let (stop, shutdown) = oneshot::channel();
     let worker = std::thread::spawn(move || {
@@ -57,7 +63,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let result = tauri::Builder::default()
         .setup(move |app| {
             let handle = app.handle().clone();
-            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.clone()))
+            #[cfg(target_os = "linux")]
+            let trusted = url.clone();
+            let first = if cfg!(target_os = "linux") {
+                tauri::Url::parse("about:blank")?
+            } else {
+                url.clone()
+            };
+            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(first))
                 .title("Lume Native • Beta 5")
                 .inner_size(1220., 810.)
                 .min_inner_size(740., 540.)
@@ -71,15 +84,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     allowed(next, &url)
                 });
             #[cfg(feature = "qa")]
-            let window = window.initialization_script(include_str!("qa.js"));
+            let window = {
+                let task = match std::env::var("LUME_QA_MODE").as_deref() {
+                    Ok("register") => "register",
+                    Ok("login") => "login",
+                    _ => "bench",
+                };
+                window
+                    .initialization_script(include_str!("qa.js").replace("__TASK__", task))
+                    .on_document_title_changed(|_, title| {
+                        if let Some(stage) = title
+                            .strip_prefix("QA:")
+                            .filter(|t| t.len() < 20 && t.bytes().all(|b| b.is_ascii_lowercase()))
+                        {
+                            eprintln!("WebView: {stage}");
+                        }
+                    })
+            };
             let _window = window.build()?;
             #[cfg(target_os = "linux")]
-            _window.with_webview(|view| {
-                use webkit2gtk::{SettingsExt, WebViewExt};
-                if let Some(settings) = WebViewExt::settings(&view.inner()) {
-                    settings.set_enable_media_stream(true);
-                    settings.set_enable_webrtc(true);
-                }
+            _window.with_webview(move |view| {
+                use webkit2gtk::WebViewExt;
+                linux::setup(&view.inner(), trusted.clone());
+                view.inner().load_uri(trusted.as_str());
             })?;
             Ok(())
         })
@@ -115,3 +142,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod transport_test;

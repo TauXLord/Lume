@@ -80,12 +80,12 @@ export function people({users,me,mesh,host,inspect,requestView,remove,send}){
   if(u.screen)row.append(icon('monitor-up',true));
   if(host&&!self&&u.id!==0&&users.find(p=>p.id===me)?.role>u.role)row.append(button('user-minus','Remover '+u.name,()=>remove(u)));
   card.append(row);
-  if(u.camera&&u.active){
+  if(u.camera&&u.active&&!mesh.chatOnly){
    const cam=el('video','webcam');cam.autoplay=true;cam.playsInline=true;cam.muted=true;
    cam.srcObject=self&&mesh.tracks[3]?new MediaStream([mesh.tracks[3]]):peer?.camera||null;
    cam.classList.toggle('mirror',self&&prefs.mirror);card.append(cam);
   }
-  if(!self&&u.active){
+  if(!self&&u.active&&!mesh.chatOnly){
    const bar=el('div','mixbar'),meter=el('small','signal');
    bar.append(volumeControl(u,'voice',mesh),meter);
    if(peer?.status==='failed')bar.append(button('refresh-cw','Reconectar',()=>send({t:'retry',to:u.id})));

@@ -20,3 +20,9 @@ A Beta 4 em Electron continua disponível para esses usos.
 
 Esta prévia não substitui a instalação da Beta 4. Para removê-la, feche o
 aplicativo e remova somente a pasta extraída. Preserve a pasta de dados.
+
+Linux • Se aparecer Modo de texto, o WebKit não negociou áudio e vídeo.
+Feche a janela e execute ./Lume-Navegador no terminal da pasta extraída.
+O núcleo local abrirá o navegador padrão. Mantenha o terminal aberto.
+Não compartilhe o endereço local do anfitrião. Use o botão de convite.
+O navegador usa as contas locais, com sessão e preferências próprias.

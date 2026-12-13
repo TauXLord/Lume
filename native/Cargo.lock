@@ -2048,6 +2048,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "dirs",
+ "gtk",
  "keyring",
  "lume",
  "serde_json",

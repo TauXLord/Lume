@@ -24,9 +24,24 @@
   const windows = '__PLATFORM__' === 'windows';
   const version = '__VERSION__';
   let writes = Promise.resolve();
+  let probe;
+  async function testRTC() {
+    let pc, timer;
+    try {
+      pc = new RTCPeerConnection({iceServers:[]});
+      pc.addTransceiver('audio');
+      pc.addTransceiver('video');
+      const offer = await Promise.race([pc.createOffer(), new Promise((_,reject)=>{
+        timer=setTimeout(reject,7000);
+      })]);
+      return /^m=audio [1-9]/m.test(offer.sdp) && /^m=video [1-9]/m.test(offer.sdp);
+    } catch { return false; }
+    finally { clearTimeout(timer); pc?.close(); }
+  }
   const bridge = {
+    rtcReady: () => (probe ??= testRTC()),
     platform: '__PLATFORM__', nativeShell: true, version, media,
-    load: () => post('preferences', null),
+    load: () => writes.catch(() => {}).then(() => post('preferences', null)),
     save: data => {
       const next = structuredClone(data);
       writes = writes.catch(() => {}).then(() => post('preferences', next));

@@ -1,5 +1,6 @@
 // Compiled only in the disposable QA build, never in the distributed archive.
 (() => {
+  if (location.protocol!=='http:') return;
   const key = new URLSearchParams(location.hash.slice(1)).get('h');
   const report = stage => fetch('/desktop/test', {
     method:'POST', headers:{'X-Lume':key,'Content-Type':'application/json'},
@@ -15,30 +16,49 @@
       throw Error();
     };
     let stage='bridge';
+    document.title='QA:'+stage;
     try {
       if(!window.lume?.nativeShell) throw Error();
-      stage='wasm';
+      stage='wasm';document.title='QA:'+stage;
       const dsp=window.lume.media.make();
       if(dsp.voice(10,0)!==0) throw Error();
-      stage='webrtc';
-      const pc=new RTCPeerConnection({iceServers:[]});
-      pc.addTransceiver('audio');pc.addTransceiver('video');
-      await pc.createOffer();pc.close();
-      stage='lobby';
+      stage='webrtc';document.title='QA:'+stage;
+      const av=await window.lume.rtcReady();
+      if (!av && window.lume.platform!=='linux') throw Error();
+      stage='lobby';document.title='QA:'+stage;
       await wait(()=>!$('start').hidden);
-      stage='room';
+      if (!av && !['camera','mic','sound','share'].every(id=>$(id).hidden)) throw Error();
+      const task='__TASK__';
+      let id;
+      if (task!=='bench') {
+        stage=task;document.title='QA:'+stage;
+        $('access').click();
+        $('loginUser').value='lume-native-test';
+        $('loginPassword').value='test-only-qa';
+        $(task).click();
+        await wait(()=>$('myID').value.length===43);
+        id=$('myID').value;
+        $('close').click();
+      }
+      stage='room';document.title='QA:'+stage;
       $('name').value='Teste Native';
       $('route').value='local';
       $('online').click();
       await wait(()=>!$('room').hidden && document.querySelector('#roster .who'));
-      stage='settings';
+      stage='settings';document.title='QA:'+stage;
       if((await window.lume.load()).name!=='Teste Native') throw Error();
-      stage='chat';
+      stage='chat';document.title='QA:'+stage;
       $('chatTab').click();
       $('message').value='teste local';
       document.querySelector('#compose button').click();
       await wait(()=>document.querySelector('#messages div p')?.textContent==='teste local');
-      await report('pass');
+      if (task!=='bench') {
+        stage='leave';document.title='QA:'+stage;
+        $('leave').click();
+        $('yes').click();
+        await wait(()=>!$('restart').hidden);
+      }
+      await report(id ? (av ? 'pass ' : 'chat-only ')+id : 'pass');
     } catch { await report(stage); }
   });
 })();
