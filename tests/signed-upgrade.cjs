@@ -41,15 +41,20 @@ async function exercise() {
   let altered = false, opened = 0, exits = 0, calls = 0;
   const commands = {}, events = [];
   const url = 'https://github.com/TauXLord/Lume/releases/download/' + tag + '/';
+  // Response objects created from a buffer have an empty URL by default.
+  // Preserve the final HTTPS URL just like the network would.
+  function served(url, response) {
+    return Object.defineProperty(response, 'url', {value:url});
+  }
   global.fetch = async (u, opts) => {
     if (u === 'https://api.github.com/repos/TauXLord/Lume/releases?per_page=40')
-      return Response.json([{tag_name:tag,prerelease:true}]);
+      return served(u,Response.json([{tag_name:tag,prerelease:true}]));
     if (typeof u !== 'string' || !u.startsWith(url)) return originalFetch(u, opts);
     const name = u.slice(url.length);
     assert.ok(['manifest.json','manifest.sig','manifest.sigstore.json',current.name].includes(name));
     if (name === current.name) calls++;
-    if (altered && name === 'manifest.sig') return new Response(Buffer.alloc(64));
-    return new Response(Readable.toWeb(fs.createReadStream(asset(name))));
+    if (altered && name === 'manifest.sig') return served(u,new Response(Buffer.alloc(64)));
+    return served(u,new Response(Readable.toWeb(fs.createReadStream(asset(name)))));
   };
   register({
     app:{getPath:()=>scratch, quit:()=>exits++},

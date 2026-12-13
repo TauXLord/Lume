@@ -1,6 +1,13 @@
 # Histórico do Lume
 
-## 2.0.0-beta.3 em revisão
+## 2.0.0-beta.4 em revisão
+
+- Atualizador desktop com par Ed25519 temporário por execução, prova Sigstore do workflow e conferência do tamanho e SHA-256 antes de abrir o pacote.
+- Nova consulta ao trocar de canal ou ativar o download automático. Descarte de pacotes incompatíveis com o canal e nova tentativa após falha de integridade.
+- Compilação assinada de teste em release/beta. Ensaio de atualização com artefatos reais e transporte simulado, sem publicação automática.
+- Instale a beta 4 manualmente uma vez. A beta 3 distribuída não tem a cadeia de confiança necessária.
+
+## 2.0.0-beta.3
 
 - Cadastro opcional e sessões independentes da sala, com recuperação, contatos, bloqueio e cópia de segurança.
 - Permissões e configuração salvas por identidade do anfitrião. Aprovação manual por padrão, com entrada automática configurável.

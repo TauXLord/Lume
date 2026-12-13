@@ -1,4 +1,4 @@
-LUME 2 • BETA 3
+LUME 2 • BETA 4
 Voz e tela entre amigos
 
 Esta versão é experimental. Os pacotes ainda não têm assinatura de editor verificado. Confira o SHA-256 e a procedência antes de abrir. Se houver bloqueio de segurança, prefira compilar a partir do código. Não desligue as proteções do computador.
@@ -22,4 +22,4 @@ NOVIDADES DA BETA 3
 Selecione Conta para se cadastrar e guarde a chave de recuperação em local seguro. A conta local depende dos dados deste computador. Outro aparelho precisa do mesmo servidor de contas, configurado antes do cadastro. Ninguém precisa receber sua senha, chave de recuperação ou token ao entrar em uma sala.
 O anfitrião pode salvar permissões na própria conta. A sala continua temporária. A transferência de propriedade administrativa não transfere a hospedagem. Visitantes sem conta podem pedir acesso se o modo permitir. Para limitar a entrada a contas específicas use o modo restrito.
 Na câmera, faça a prévia e confirme antes de enviar. Para trocar de tela use as setas circulares na barra da chamada. As opções de sons, animação e diagnóstico ficam em Áudio e desempenho. A câmera e a tela são independentes.
-Use a mesma geração de cliente para negociar quatro faixas. Esta versão de teste só instala pacotes de atualização quando o distribuidor incorpora uma chave pública confiável. Nunca desative a verificação de assinatura.
+Use a mesma geração de cliente para negociar quatro faixas. Em Atualizações, escolha Beta e marque a opção de download automático para receber as próximas betas publicadas. O Lume verifica o manifesto assinado via GitHub Actions e o SHA-256 do arquivo antes de abrir o instalador com sua confirmação fora de chamadas. Nunca desative a verificação de assinatura.

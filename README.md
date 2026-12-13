@@ -2,7 +2,9 @@
 
 **Versão de desenvolvimento em revisão.** Não há release estável desta revisão. O cadastro agora é opcional. Abra **Conta** para criar uma identidade e guarde a chave de recuperação. Sair da sala preserva a conta. Por padrão ela fica neste computador. Para entrar em mais de um dispositivo e usar a lista de amigos compartilhada, configure um diretório comum antes do cadastro.
 
-- [Relatório de implementação e validação](docs/RELATORIO.md)
+**Atualização da beta 3 para a beta 4** — Feche o Lume e instale a beta 4 manualmente. Em **Configurações → Atualizações**, escolha **Beta** e ative o download automático para receber betas futuras publicadas. O Lume verifica a origem e pede confirmação antes de abrir o instalador fora de chamadas. [Como funciona a assinatura](docs/PLATAFORMAS.md#atualizações-e-ci).
+
+- [Relatório de implementação e validação da beta 3](docs/RELATORIO.md)
 - [Contas, backup, privacidade, permissões e rede](docs/OPERACAO.md)
 - [Desktop, Android, iPhone, iPad e distribuição](docs/PLATAFORMAS.md)
 - [Histórico](CHANGELOG.md)
