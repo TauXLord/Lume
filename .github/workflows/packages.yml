@@ -13,7 +13,59 @@ on:
       - 'Cargo.*'
   workflow_dispatch:
     inputs:
-      sign:
+      draft:
+        description: Criar rascunho beta após testes e assinatura do manifesto
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  tests:
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/ci.yml
+  apple:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix mobile && npm --prefix mobile run prepare:mobile
+      - run: xcodebuild -project mobile/ios/App/App.xcodeproj -scheme App -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: rustup update stable
+      - run: cargo +stable test --locked
+      - run: cargo +stable build --locked --release
+      - run: npm ci --prefix desktop --ignore-scripts
+      - run: node desktop/node_modules/electron/install.js
+      - run: npm ci --prefix scripts --ignore-scripts
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install nsis -y
+          "C:\Program Files (x86)\NSIS" >> $env:GITHUB_PATH
+      - run: python scripts/bundle.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          path: dist/Lume-*
+          if-no-files-found: error
+  sign:
     needs: [desktop, apple, tests]
     if: >-
       github.repository == 'TauXLord/Lume' &&
