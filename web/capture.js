@@ -4,7 +4,7 @@ export async function sizing(video){
  const h=prefs.height;
  await video.applyConstraints({width:{max:Math.round(h*16/9)},height:{max:h},frameRate:{max:prefs.fps,ideal:prefs.fps}});
 }
-export async function capture({index,mode,ids,device,surface},ended,warn,signal,changed){
+export async function capture({mode,ids,device,surface},ended,warn,signal,changed){
  let screen,extra,processing,cancelled=false;
  const close=()=>{
   if(cancelled)return;
@@ -20,10 +20,7 @@ export async function capture({index,mode,ids,device,surface},ended,warn,signal,
  try{
  check();
  const wants=mode==='system'||mode==='tab'||mode==='window';
- if(window.lume && !await window.lume.arm(index,mode,ids))throw Error('Escolha uma fonte disponível.');
- check();
- const video=window.lume?true:{displaySurface:surface};
- screen=await navigator.mediaDevices.getDisplayMedia({video,audio:wants,systemAudio:mode==='system'?'include':'exclude',windowAudio:mode==='window'?'window':'exclude',selfBrowserSurface:'exclude',surfaceSwitching:'exclude'});
+ screen=await navigator.mediaDevices.getDisplayMedia({video:{displaySurface:surface},audio:wants,systemAudio:mode==='system'?'include':'exclude',windowAudio:mode==='window'?'window':'exclude',selfBrowserSurface:'exclude',surfaceSwitching:'exclude'});
  check(screen);
  const track=screen.getVideoTracks()[0];track.onended=lost;
  const actual=track.getSettings().displaySurface;

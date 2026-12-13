@@ -6,7 +6,7 @@ const defaults={
 export const prefs=structuredClone(defaults);
 export async function load(){
  try{
- const obj=window.lume?await window.lume.load():JSON.parse(localStorage.getItem('lume-v2')||'{}');
+ const obj=window.lume?.prefs?await window.lume.load():JSON.parse(localStorage.getItem('lume-v2')||'{}');
  for(const key of Object.keys(defaults))if(typeof obj?.[key]===typeof defaults[key]&&obj[key]!=null)prefs[key]=obj[key];
  }catch{}
  prefs.avatar=/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{1,12265}$/.test(prefs.avatar)?prefs.avatar:'';
@@ -22,7 +22,7 @@ let timer;
 export function save(immediate=false){
  clearTimeout(timer);
  const write=()=>{try{
- if(window.lume)window.lume.save(prefs).catch(()=>window.dispatchEvent(new Event('storagefail')));
+ if(window.lume?.prefs)window.lume.save(prefs).catch(()=>window.dispatchEvent(new Event('storagefail')));
  else localStorage.setItem('lume-v2',JSON.stringify(prefs));
  }catch{window.dispatchEvent(new Event('storagefail'))}};
  if(immediate)write();else timer=setTimeout(write,180);

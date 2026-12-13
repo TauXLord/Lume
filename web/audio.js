@@ -55,8 +55,7 @@ export async function mix(ids,mode,lost){
  }
  window.lume.pcm((id,buf)=>{
  if(!buf){lost();return}
- const bytes=new Uint8Array(buf);
- nodes.get(id)?.port.postMessage(new Float32Array(bytes.buffer),[bytes.buffer]);
+ nodes.get(id)?.port.postMessage(new Float32Array(buf,8),[buf]);
  });
  await window.lume.audio(ids,mode);
  return {track:dest.stream.getAudioTracks()[0],close};

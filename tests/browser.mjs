@@ -1,0 +1,78 @@
+// The Linux flow of the desktop app: the room runs in a browser and the Rust
+// core supplies preferences and application sound. Chromium uses its fake
+// camera and screen, and a PulseAudio test tone plays as the "game".
+// Usage: node tests/browser.mjs target/release/lume
+import {spawn,execFileSync} from 'node:child_process';
+import assert from 'node:assert/strict';
+import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createRequire} from 'node:module';
+const {chromium}=createRequire(import.meta.url)('playwright');
+
+const home=mkdtempSync(join(tmpdir(),'lume-browser-'));
+// A temporary config folder hides the PulseAudio cookie and runtime link. Name both.
+const server=/Server String: (\S+)/.exec(execFileSync('/usr/bin/pactl',['info'],{encoding:'utf8'}))[1];
+const env={PULSE_SERVER:server.startsWith('/')?'unix:'+server:server,PULSE_COOKIE:join(process.env.HOME,'.config/pulse/cookie'),...process.env,XDG_CONFIG_HOME:home};
+const core=spawn(process.argv[2],['--no-open'],{stdio:['ignore','pipe','inherit'],env});
+const tone=spawn('/usr/bin/pacat',['--playback','--format=float32le','--rate=48000','--channels=2','--client-name=JogoDeTeste'],{stdio:['pipe','ignore','ignore']});
+const block=Buffer.alloc(4800*8);for(let i=0;i<4800;i++){const v=Math.sin(i*2*Math.PI*330/48000)*.5;block.writeFloatLE(v,i*8);block.writeFloatLE(v,i*8+4)}
+const feed=setInterval(()=>tone.stdin.write(block),100);
+let browser;
+try{
+ const url=await new Promise((ok,fail)=>{let out='';const t=setTimeout(()=>fail(Error('núcleo')),15000);core.stdout.on('data',b=>{out+=b;const m=out.match(/http:\/\/127\.0\.0\.1:\d+\/#h=[a-f0-9]{48}/);if(m){clearTimeout(t);ok(m[0])}})});
+ browser=await chromium.launch({args:['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--autoplay-policy=no-user-gesture-required','--auto-select-desktop-capture-source=Entire screen']});
+ const ctx=await browser.newContext({viewport:{width:1220,height:810}});
+ const a=await ctx.newPage();const errors=[];a.on('pageerror',e=>errors.push(e.message));
+ await a.goto(url);
+ await a.waitForSelector('#start:not([hidden])');
+ await a.fill('#name','Ana');await a.selectOption('#route','local');await a.click('#action');
+ await a.waitForSelector('#room:not([hidden])');
+ await a.waitForFunction(()=>true);
+ await new Promise(r=>setTimeout(r,600));
+ assert.equal(JSON.parse(readFileSync(join(home,'Lume','ajustes-v2.json'),'utf8')).name,'Ana');
+ console.log('OK • página conectada ao núcleo, preferências salvas pelo Rust');
+
+ await a.click('#invite');const invite=await a.inputValue('#link');await a.click('#close').catch(()=>a.keyboard.press('Escape'));
+ await a.keyboard.press('Escape');
+ const b=await ctx.newPage();b.on('pageerror',e=>errors.push(e.message));
+ await b.goto(invite);await b.waitForSelector('#start:not([hidden])');
+ await b.fill('#name','Bia');await b.click('#action');
+ await a.waitForSelector('#queue .request');await a.click('#queue .request button.primary');
+ await b.waitForSelector('#room:not([hidden])');
+ console.log('OK • convidado aprovado');
+
+ await a.click('#share');await a.waitForSelector('#audioMode');
+ const modes=await a.$$eval('#audioMode option',o=>o.map(x=>x.value));
+ assert.ok(modes.includes('mix')&&modes.includes('omit'),'modos nativos '+modes);
+ await a.selectOption('#audioMode','mix');
+ const game=a.locator('#apps label',{hasText:'JogoDeTeste'});await game.waitFor();
+ await game.locator('input').check();
+ await a.click('#go');
+ await a.waitForFunction(()=>document.getElementById('sending').textContent==='Tela com áudio',null,{timeout:15000});
+ console.log('OK • tela com o som somente do aplicativo escolhido');
+
+ const watch=b.getByRole('button',{name:'Assistir'});await watch.first().click();
+ const probe=async()=>b.evaluate(async()=>{
+  const media=[...document.querySelectorAll('video,audio')].filter(m=>m.srcObject);
+  const tracks=media.flatMap(m=>m.srcObject.getTracks()).filter(t=>t.readyState==='live');
+  const video=media.find(m=>m.tagName==='VIDEO'&&m.videoWidth>0);
+  const sound=tracks.filter(t=>t.kind==='audio');
+  if(!video||!sound.length)return false;
+  // Measure the received screen sound.
+  const ctx=new AudioContext();const an=ctx.createAnalyser();an.fftSize=2048;
+  for(const t of sound)ctx.createMediaStreamSource(new MediaStream([t])).connect(an);
+  let peak=0;const d=new Float32Array(an.fftSize);
+  for(let i=0;i<20;i++){await new Promise(r=>setTimeout(r,50));an.getFloatTimeDomainData(d);for(const v of d)peak=Math.max(peak,Math.abs(v))}
+  ctx.close();return peak>.05&&{w:video.videoWidth,h:video.videoHeight,peak};
+ });
+ let r=false;for(let i=0;i<30&&!r;i++){r=await probe();if(!r)await new Promise(x=>setTimeout(x,1000))}
+ assert.ok(r,'vídeo e som recebidos');
+ console.log(`OK • convidada recebe vídeo ${r.w}x${r.h} e o som do aplicativo, pico ${r.peak.toFixed(2)}`);
+ assert.deepEqual(errors,[]);
+ await a.click('#leave');await a.click('#dialog button.danger, #confirm').catch(()=>{});
+ console.log('OK • sem erros de JavaScript');
+ await browser.close();
+ process.exitCode=0;
+}catch(e){console.error(e);process.exitCode=1}
+finally{clearInterval(feed);tone.kill();core.kill();await browser?.close().catch(()=>{});rmSync(home,{recursive:true,force:true})}

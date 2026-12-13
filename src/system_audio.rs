@@ -1,59 +1,92 @@
-// Native audio bridge. Output is ephemeral interleaved stereo f32le, 48 kHz.
-use serde_json::json;
+// WASAPI process loopback. Runs in the app process on its own thread.
+use crate::capture::{FRAME, Source};
 use std::{
-    collections::VecDeque,
-    io::{self, Write},
+    collections::{BTreeMap, VecDeque},
+    io,
+    sync::atomic::{AtomicBool, Ordering},
 };
 use wasapi::*;
-pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+
+/// Process loopback exists from Windows build 20348.
+pub fn supported() -> bool {
+    use windows_sys::{Wdk::System::SystemServices::RtlGetVersion, Win32::System::SystemInformation::OSVERSIONINFOW};
+    let mut v: OSVERSIONINFOW = unsafe { std::mem::zeroed() };
+    v.dwOSVersionInfoSize = std::mem::size_of::<OSVERSIONINFOW>() as u32;
+    unsafe { RtlGetVersion(&mut v) == 0 && v.dwBuildNumber >= 20348 }
+}
+
+fn list(kind: &str) -> Result<Vec<Source>, Box<dyn std::error::Error>> {
     initialize_mta().ok()?;
-    if args[1] == "--sessions" {
-        let mut seen = std::collections::BTreeMap::new();
-        let e = DeviceEnumerator::new()?;
-        for dev in &e.get_device_collection(Direction::Render)? {
-            let Ok(dev) = dev else { continue };
-            let Ok(ss) = dev
-                .get_iaudiosessionmanager()
-                .and_then(|m| m.get_audiosessionenumerator())
-            else {
+    let own = std::process::id();
+    let mut seen = BTreeMap::new();
+    let e = DeviceEnumerator::new()?;
+    for dev in &e.get_device_collection(Direction::Render)? {
+        let Ok(dev) = dev else { continue };
+        let Ok(ss) = dev
+            .get_iaudiosessionmanager()
+            .and_then(|m| m.get_audiosessionenumerator())
+        else {
+            continue;
+        };
+        for x in &ss {
+            let Ok(x) = x else { continue };
+            if x.get_state()? != SessionState::Active {
                 continue;
-            };
-            for x in &ss {
-                let Ok(x) = x else { continue };
-                if x.get_state()? != SessionState::Active {
-                    continue;
-                }
-                let id = x.get_process_id()?;
-                if id == 0 {
-                    continue;
-                }
-                let identifier = x.get_session_identifier().unwrap_or_default();
-                let file = identifier
-                    .rsplit('\\')
-                    .next()
-                    .unwrap_or("")
-                    .split('%')
-                    .next()
-                    .unwrap_or("");
-                let label = if file.to_ascii_lowercase().contains(".exe") {
-                    file.to_string()
-                } else {
-                    x.get_display_name().unwrap_or_default()
-                };
-                seen.insert(id, json!({"id":id,"label":format!("{} • PID {}",label,id)}));
             }
+            let id = x.get_process_id()?;
+            if id == 0 || id == own {
+                continue;
+            }
+            let identifier = x.get_session_identifier().unwrap_or_default();
+            let file = identifier
+                .rsplit('\\')
+                .next()
+                .unwrap_or("")
+                .split('%')
+                .next()
+                .unwrap_or("");
+            let label = if file.to_ascii_lowercase().contains(".exe") {
+                file.to_string()
+            } else {
+                x.get_display_name().unwrap_or_default()
+            };
+            let lower = label.to_ascii_lowercase();
+            // The app window plays the call through WebView2. Never offer it.
+            if lower.contains("lume") || (kind == "window" && lower.contains("msedgewebview2")) {
+                continue;
+            }
+            seen.insert(
+                id,
+                Source {
+                    id: id.into(),
+                    label: format!("{label} • PID {id}"),
+                },
+            );
         }
-        println!(
-            "{}",
-            serde_json::to_string(&seen.into_values().collect::<Vec<_>>())?
-        );
-        return Ok(());
     }
-    let pid = args.get(2).ok_or("PID")?.parse::<u32>()?;
+    Ok(seen.into_values().collect())
+}
+
+pub async fn sessions(kind: &str) -> io::Result<Vec<Source>> {
+    let kind = kind.to_string();
+    tokio::task::spawn_blocking(move || list(&kind).map_err(|e| io::Error::other(e.to_string())))
+        .await
+        .map_err(io::Error::other)?
+}
+
+/// Blocks until `stop` is set or the stream fails. include_tree false
+/// captures everything except the process tree of `pid`.
+pub fn capture(
+    pid: u32,
+    include_tree: bool,
+    stop: &AtomicBool,
+    mut out: impl FnMut(&[u8]),
+) -> Result<(), Box<dyn std::error::Error>> {
+    initialize_mta().ok()?;
     if pid == 0 {
         return Err("PID".into());
     }
-    let mut audio = AudioClient::new_application_loopback_client(pid, args[1] == "--include")?;
+    let mut audio = AudioClient::new_application_loopback_client(pid, include_tree)?;
     let format = WaveFormat::new(32, 32, SampleType::Float, 48000, 2, None);
     audio.initialize_client(
         &format,
@@ -67,17 +100,21 @@ pub fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let handle = audio.set_get_eventhandle()?;
     let source = audio.get_audiocaptureclient()?;
     let mut bytes = VecDeque::with_capacity(32768);
-    let mut out = io::stdout().lock();
     audio.start_stream()?;
-    loop {
-        handle.wait_for_event(8000)?;
+    while !stop.load(Ordering::SeqCst) {
+        match handle.wait_for_event(200) {
+            Ok(()) => {}
+            Err(WasapiError::EventTimeout) => continue,
+            Err(e) => return Err(e.into()),
+        }
         while source.get_next_packet_size()?.unwrap_or(0) > 0 {
             source.read_from_device_to_deque(&mut bytes)?;
-            while bytes.len() >= 3840 {
-                out.write_all(&bytes.make_contiguous()[..3840])?;
-                bytes.drain(..3840);
+            while bytes.len() >= FRAME {
+                out(&bytes.make_contiguous()[..FRAME]);
+                bytes.drain(..FRAME);
             }
-            out.flush()?;
         }
     }
+    let _ = audio.stop_stream();
+    Ok(())
 }

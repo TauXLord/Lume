@@ -1,42 +1,49 @@
 use crate::room::secret;
 use sha2::{Digest, Sha256};
-use std::{fs, io, path::PathBuf, process::Stdio, time::Duration};
+use std::{
+    fs, io,
+    path::PathBuf,
+    process::Stdio,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 use tokio::{
     io::{AsyncBufReadExt, BufReader},
     process::{Child, Command},
-    time::timeout,
+    time::{sleep, timeout},
 };
 
 // Official cloudflared 2026.12.0, checked before launch. Never resolve from PATH.
-fn helper() -> Option<(PathBuf, &'static str)> {
+#[cfg(windows)]
+const EXPECTED: &str = "d0e5ea55d46d0d28e5b55029f5a960b08751594634eb75e43652aeeb0082bcba";
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+const EXPECTED: &str = "95b34a85e06aa1d11e3b62fc305fa41078f33db0774f9c6ef5a298f52b1ba9dc";
+#[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+const EXPECTED: &str = "0a36e20797f48bf8db09baa95a99a5f1293ebdc027b46ad9bc82b3166e0d791b";
+#[cfg(not(any(windows, target_os = "macos")))]
+const EXPECTED: &str = "55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef";
+
+/// The desktop bundle installs the helper as lume-tunnel, next to the
+/// executable on Windows and Linux and in Contents/Resources on macOS, where
+/// it keeps Cloudflare's own signature. It never collides with a cloudflared
+/// package of the system. A development build also accepts cloudflared next
+/// to the executable.
+fn check_helper() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let folder = exe.parent()?;
-    #[cfg(windows)]
-    return Some((
-        folder.join("cloudflared.exe"),
-        "d0e5ea55d46d0d28e5b55029f5a960b08751594634eb75e43652aeeb0082bcba",
-    ));
-    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-    return Some((
-        folder.join("cloudflared"),
-        "95b34a85e06aa1d11e3b62fc305fa41078f33db0774f9c6ef5a298f52b1ba9dc",
-    ));
-    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
-    return Some((
-        folder.join("cloudflared"),
-        "0a36e20797f48bf8db09baa95a99a5f1293ebdc027b46ad9bc82b3166e0d791b",
-    ));
-    #[cfg(not(any(windows, target_os = "macos")))]
-    return Some((
-        folder.join("cloudflared"),
-        "55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef",
-    ));
-}
-fn check_helper() -> Option<PathBuf> {
-    let (path, expected) = helper()?;
-    let mut digest = Sha256::new();
-    io::copy(&mut fs::File::open(&path).ok()?, &mut digest).ok()?;
-    (format!("{:x}", digest.finalize()) == expected).then_some(path)
+    let ext = std::env::consts::EXE_SUFFIX;
+    let mut candidates = vec![
+        folder.join(format!("lume-tunnel{ext}")),
+        folder.join(format!("cloudflared{ext}")),
+    ];
+    if cfg!(target_os = "macos") {
+        candidates.insert(0, folder.join("../Resources/lume-tunnel"));
+    }
+    candidates.into_iter().find_map(|path| {
+        let mut digest = Sha256::new();
+        io::copy(&mut fs::File::open(&path).ok()?, &mut digest).ok()?;
+        (format!("{:x}", digest.finalize()) == EXPECTED).then_some(path)
+    })
 }
 struct Config(PathBuf);
 impl Drop for Config {
@@ -45,15 +52,37 @@ impl Drop for Config {
     }
 }
 
+/// Stops the helper synchronously, also when the async runtime is shutting down.
+#[derive(Clone)]
+pub struct Killer(Arc<Mutex<Child>>);
+impl Killer {
+    pub fn kill(&self) {
+        let _ = self.0.lock().unwrap().start_kill();
+    }
+}
+
 pub struct Tunnel {
-    child: Child,
+    child: Arc<Mutex<Child>>,
     _config: Config,
     #[cfg(windows)]
     _job: Job,
 }
 impl Tunnel {
-    pub async fn exited(&mut self) {
-        let _ = self.child.wait().await;
+    pub fn killer(&self) -> Killer {
+        Killer(self.child.clone())
+    }
+    pub async fn exited(&self) {
+        loop {
+            if !matches!(self.child.lock().unwrap().try_wait(), Ok(None)) {
+                return;
+            }
+            sleep(Duration::from_millis(500)).await;
+        }
+    }
+}
+impl Drop for Tunnel {
+    fn drop(&mut self) {
+        self.killer().kill();
     }
 }
 
@@ -152,7 +181,7 @@ pub async fn start(port: u16) -> Result<(String, Tunnel), &'static str> {
     let job = Job::new(&child).ok_or(FAILED)?;
     let mut lines = BufReader::new(child.stderr.take().ok_or(FAILED)?).lines();
     let tunnel = Tunnel {
-        child,
+        child: Arc::new(Mutex::new(child)),
         _config: cfg,
         #[cfg(windows)]
         _job: job,

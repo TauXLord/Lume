@@ -1,0 +1,365 @@
+// Native bridge for the host page. It replaces the Electron preload: the page
+// that holds the private host key talks to this core over a WebSocket on the
+// loopback. Every operation is checked here, never trusted from the page.
+use crate::{
+    capture::{self, Job, Source},
+    relay,
+    room::{matches, secret},
+    server::{Endpoint, Shell, closed},
+};
+use axum::{
+    extract::{
+        Path, State,
+        ws::{Message, WebSocket, WebSocketUpgrade},
+    },
+    http::{HeaderMap, StatusCode, header},
+    response::{IntoResponse, Response},
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{
+    fs, io,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
+use tokio::{
+    sync::{Semaphore, mpsc},
+    time::timeout,
+};
+
+const PREFS: &str = "ajustes-v2.json";
+const PREFS_MAX: usize = 130_000;
+
+pub struct Bridge {
+    shell: Arc<dyn Shell>,
+    data: Option<PathBuf>,
+    relays: Mutex<Vec<(String, relay::Target)>>,
+    slots: Arc<Semaphore>,
+    relay_slots: Arc<Semaphore>,
+}
+impl Bridge {
+    pub fn new(shell: Arc<dyn Shell>, data: Option<PathBuf>) -> Self {
+        Self {
+            shell,
+            data,
+            relays: Mutex::new(Vec::new()),
+            slots: Arc::new(Semaphore::new(2)),
+            relay_slots: Arc::new(Semaphore::new(4)),
+        }
+    }
+}
+
+/// The folder the Electron releases used, so preferences carry over.
+pub fn default_data_dir() -> Option<PathBuf> {
+    let env = |k| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let base = if cfg!(windows) {
+        env("APPDATA")?
+    } else if cfg!(target_os = "macos") {
+        env("HOME")?.join("Library/Application Support")
+    } else {
+        env("XDG_CONFIG_HOME").or_else(|| Some(env("HOME")?.join(".config")))?
+    };
+    Some(base.join("Lume"))
+}
+
+fn same_origin(e: &Endpoint, headers: &HeaderMap) -> bool {
+    e.admin
+        && headers
+            .get(header::ORIGIN)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|o| o == e.server.host_origin)
+}
+
+pub async fn upgrade(State(e): State<Endpoint>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
+    let Some(bridge) = &e.server.bridge else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if !same_origin(&e, &headers) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Ok(slot) = bridge.slots.clone().try_acquire_owned() else {
+        return StatusCode::TOO_MANY_REQUESTS.into_response();
+    };
+    ws.max_message_size(262_144)
+        .on_upgrade(move |sock| async move {
+            let _slot = slot;
+            session(e, sock).await
+        })
+}
+
+pub async fn relay(
+    State(e): State<Endpoint>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+) -> Response {
+    let Some(bridge) = &e.server.bridge else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let target = bridge
+        .relays
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|(k, _)| matches(k, &id))
+        .map(|(_, t)| t.clone());
+    let Some(target) = target.filter(|_| same_origin(&e, &headers)) else {
+        return StatusCode::FORBIDDEN.into_response();
+    };
+    let Ok(slot) = bridge.relay_slots.clone().try_acquire_owned() else {
+        return StatusCode::TOO_MANY_REQUESTS.into_response();
+    };
+    let stop = e.server.state.subscribe();
+    ws.max_message_size(32768)
+        .max_frame_size(32768)
+        .on_upgrade(move |sock| async move {
+            let _slot = slot;
+            relay::bridge(sock, target, stop).await
+        })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Request {
+    id: u32,
+    op: String,
+    #[serde(default)]
+    args: Value,
+}
+
+#[derive(Default)]
+struct Conn {
+    playing: Vec<Source>,
+    jobs: Vec<Job>,
+}
+
+fn platform() -> &'static str {
+    if cfg!(windows) {
+        "win32"
+    } else if cfg!(target_os = "macos") {
+        "darwin"
+    } else {
+        "linux"
+    }
+}
+
+async fn session(e: Endpoint, mut ws: WebSocket) {
+    let server = e.server;
+    let Some(bridge) = server.bridge.as_ref() else { return };
+    let Ok(Some(Ok(Message::Text(first)))) = timeout(Duration::from_secs(8), ws.recv()).await else {
+        return;
+    };
+    let key = serde_json::from_str::<Value>(&first)
+        .ok()
+        .and_then(|v| v["key"].as_str().map(str::to_owned))
+        .unwrap_or_default();
+    if !matches(&server.key, &key) {
+        let _ = ws.send(Message::Close(None)).await;
+        return;
+    }
+    let ready = json!({
+        "t": "ready",
+        "platform": platform(),
+        "shell": bridge.shell.kind(),
+        "processAudio": capture::supported(),
+        "restart": bridge.shell.restartable(),
+        "prefs": bridge.data.is_some(),
+    });
+    if ws.send(Message::Text(ready.to_string().into())).await.is_err() {
+        return;
+    }
+    let (out, mut feed) = mpsc::channel::<Message>(48);
+    let mut conn = Conn::default();
+    let mut stop = server.state.subscribe();
+    loop {
+        let msg = tokio::select! {
+            m = ws.recv() => m,
+            Some(m) = feed.recv() => {
+                if !matches!(timeout(Duration::from_secs(5), ws.send(m)).await, Ok(Ok(()))) { break }
+                continue;
+            }
+            _ = closed(&mut stop) => break,
+        };
+        let Some(Ok(Message::Text(text))) = msg else {
+            if matches!(msg, Some(Ok(Message::Ping(_) | Message::Pong(_)))) {
+                continue;
+            }
+            break;
+        };
+        let Ok(req) = serde_json::from_str::<Request>(&text) else { break };
+        let result = handle(bridge, &server.host_origin, &mut conn, &out, &req.op, req.args).await;
+        let reply = match result {
+            Ok(value) => json!({"id": req.id, "ok": true, "value": value}),
+            Err(error) => json!({"id": req.id, "ok": false, "error": error}),
+        };
+        if ws.send(Message::Text(reply.to_string().into())).await.is_err() {
+            break;
+        }
+    }
+    drop(conn);
+    let _ = timeout(Duration::from_millis(200), ws.send(Message::Close(None))).await;
+}
+
+type Reply = Result<Value, String>;
+
+async fn handle(
+    bridge: &Bridge,
+    origin: &str,
+    conn: &mut Conn,
+    out: &capture::Out,
+    op: &str,
+    args: Value,
+) -> Reply {
+    match op {
+        "load" => Ok(load(bridge)),
+        "save" => save(bridge, &args),
+        "interfaces" => Ok(json!(interfaces())),
+        "sessions" => {
+            conn.playing = capture::sessions(bridge.shell.kind())
+                .await
+                .map_err(|_| "Não foi possível consultar as fontes de áudio.")?;
+            Ok(conn
+                .playing
+                .iter()
+                .map(|s| json!({"id": s.id, "label": s.label}))
+                .collect())
+        }
+        "audio" => audio(bridge, conn, out, &args).await.map(|_| Value::Null),
+        "stop" => {
+            conn.jobs.clear();
+            Ok(Value::Null)
+        }
+        "indicator" => {
+            let screen = match &args["screen"] {
+                Value::String(s) if s == "sound" => " • TELA COM ÁUDIO",
+                Value::Bool(true) => " • TELA SEM ÁUDIO",
+                _ => "",
+            };
+            let mic = if args["mic"] == true { " • MICROFONE LIGADO" } else { "" };
+            bridge.shell.indicator(&format!("Lume{screen}{mic}"));
+            Ok(Value::Null)
+        }
+        "restart" if bridge.shell.restartable() => {
+            conn.jobs.clear();
+            bridge.shell.restart();
+            Ok(Value::Null)
+        }
+        "relay" => {
+            let target = relay::parse(
+                args["origin"].as_str().unwrap_or(""),
+                args["pin"].as_str().unwrap_or(""),
+            )
+            .ok_or("Identidade local inválida.")?;
+            let id = secret();
+            let mut list = bridge.relays.lock().unwrap();
+            if list.len() >= 8 {
+                list.remove(0);
+            }
+            list.push((id.clone(), target));
+            Ok(json!(format!("{origin}/relay/{id}")))
+        }
+        _ => Err("Operação indisponível.".into()),
+    }
+}
+
+fn load(bridge: &Bridge) -> Value {
+    let Some(dir) = &bridge.data else { return json!({}) };
+    let file = dir.join(PREFS);
+    fs::metadata(&file)
+        .ok()
+        .filter(|m| m.len() < 131_072)
+        .and_then(|_| fs::read(&file).ok())
+        .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+        .filter(Value::is_object)
+        .unwrap_or_else(|| json!({}))
+}
+
+fn save(bridge: &Bridge, value: &Value) -> Reply {
+    let dir = bridge.data.as_ref().ok_or("Preferências indisponíveis.")?;
+    let data = serde_json::to_vec(value).map_err(|_| "Preferências inválidas.")?;
+    if !value.is_object() || data.len() > PREFS_MAX {
+        return Err("Preferências muito grandes.".into());
+    }
+    let write = || -> io::Result<()> {
+        fs::create_dir_all(dir)?;
+        let tmp = dir.join(format!("{PREFS}.{}", secret()));
+        let mut opts = fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
+        let result = io::Write::write_all(&mut opts.open(&tmp)?, &data)
+            .and_then(|_| fs::rename(&tmp, dir.join(PREFS)));
+        if result.is_err() {
+            let _ = fs::remove_file(&tmp);
+        }
+        result
+    };
+    write().map(|_| Value::Null).map_err(|_| "Não foi possível salvar.".into())
+}
+
+/// Private IPv4 addresses of this computer, for LAN rooms.
+fn interfaces() -> Vec<String> {
+    let mut list: Vec<String> = if_addrs::get_if_addrs()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|i| match i.ip() {
+            std::net::IpAddr::V4(ip) if ip.is_private() && !i.is_loopback() => Some(ip.to_string()),
+            _ => None,
+        })
+        .collect();
+    list.dedup();
+    list
+}
+
+async fn audio(bridge: &Bridge, conn: &mut Conn, out: &capture::Out, args: &Value) -> Result<(), String> {
+    conn.jobs.clear();
+    let mode = args["mode"].as_str().unwrap_or("");
+    let ids: Vec<i64> = args["ids"]
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_i64).collect())
+        .unwrap_or_default();
+    let count = args["ids"].as_array().map_or(0, Vec::len);
+    let mut unique = ids.clone();
+    unique.sort();
+    unique.dedup();
+    if ids.is_empty() || ids.len() > 16 || ids.len() != count || unique.len() != ids.len() {
+        return Err("Selecione de uma a dezesseis fontes de áudio.".into());
+    }
+    if !capture::supported() {
+        return Err("Áudio de aplicativos indisponível neste sistema.".into());
+    }
+    let exclude = match mode {
+        "mix" => false,
+        "exclude" if cfg!(windows) && ids.len() == 1 => true,
+        _ => return Err("Modo de áudio indisponível.".into()),
+    };
+    let sources: Vec<Source> = if cfg!(target_os = "linux") && ids == [-2] {
+        vec![capture::whole().await.map_err(|e| e.to_string())?]
+    } else {
+        // Confirm each choice against the system right now: same id, same label.
+        let now = capture::sessions(bridge.shell.kind())
+            .await
+            .map_err(|_| "Não foi possível consultar as fontes de áudio.")?;
+        let mut picked = Vec::new();
+        for &id in &ids {
+            if id == -1 && exclude {
+                picked.push(Source::this_app());
+                continue;
+            }
+            let found = conn
+                .playing
+                .iter()
+                .find(|p| p.id == id)
+                .and_then(|c| now.iter().find(|x| x.id == c.id && x.label == c.label))
+                .ok_or("O aplicativo de áudio foi fechado.")?;
+            picked.push(found.clone());
+        }
+        picked
+    };
+    conn.jobs = sources
+        .iter()
+        .map(|s| capture::open(s, exclude, out.clone()))
+        .collect();
+    Ok(())
+}

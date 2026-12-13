@@ -1,0 +1,232 @@
+// Lume desktop app on Tauri 2. The Rust core runs inside this process.
+// Windows and macOS show the room in the system webview (WebView2, WKWebView),
+// which provides WebRTC. WebKitGTK on Linux ships without WebRTC, so on Linux
+// a small native GTK window stays open and the room opens in the browser.
+// No window gets Tauri IPC: the page talks only to the core.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+use std::sync::{Arc, Mutex};
+use tauri::{AppHandle, Manager, RunEvent, Url};
+use tokio::sync::mpsc;
+
+/// The system webview can run the call (WebRTC and screen capture).
+const IN_WINDOW: bool = cfg!(any(windows, target_os = "macos"));
+
+#[derive(Default)]
+struct Current {
+    core: Mutex<Option<lume::Core>>,
+    origin: Mutex<String>,
+}
+
+struct Desktop {
+    app: AppHandle,
+    restart: mpsc::UnboundedSender<()>,
+}
+impl lume::Shell for Desktop {
+    fn kind(&self) -> &'static str {
+        if IN_WINDOW { "window" } else { "browser" }
+    }
+    fn indicator(&self, title: &str) {
+        #[cfg(any(windows, target_os = "macos"))]
+        if let Some(w) = self.app.get_webview_window("main") {
+            use tauri::window::{ProgressBarState, ProgressBarStatus};
+            let _ = w.set_title(title);
+            let on = title.contains("TELA");
+            let _ = w.set_progress_bar(ProgressBarState {
+                status: Some(if on { ProgressBarStatus::Normal } else { ProgressBarStatus::None }),
+                progress: on.then_some(100),
+            });
+        }
+        #[cfg(target_os = "linux")]
+        linux::status(
+            &self.app,
+            match title.strip_prefix("Lume • ") {
+                Some(rest) => format!("Sala aberta no navegador • {rest}"),
+                None => "Sala aberta no navegador.".to_string(),
+            },
+        );
+    }
+    fn restartable(&self) -> bool {
+        true
+    }
+    fn restart(&self) {
+        let _ = self.restart.send(());
+    }
+}
+
+fn origin_of(url: &Url) -> String {
+    url.origin().ascii_serialization()
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn room_window(app: &AppHandle, url: Url) -> tauri::Result<()> {
+    use tauri::{WebviewUrl, WebviewWindowBuilder, webview::NewWindowResponse, window::Color};
+    if let Some(w) = app.get_webview_window("main") {
+        return w.navigate(url);
+    }
+    let nav = app.clone();
+    WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+        .title("Lume")
+        .inner_size(1220.0, 810.0)
+        .min_inner_size(740.0, 540.0)
+        .background_color(Color(9, 13, 22, 255))
+        // Only the private address of the current core may load in the window.
+        .on_navigation(move |u| origin_of(u) == *nav.state::<Current>().origin.lock().unwrap())
+        .on_new_window(|_, _| NewWindowResponse::Deny)
+        .on_download(|_, _| false)
+        .build()
+        .map(|_| ())
+}
+
+#[cfg(target_os = "linux")]
+mod linux {
+    use gtk::{glib, prelude::*};
+    use std::cell::RefCell;
+    use tauri::{AppHandle, Manager};
+
+    thread_local! {
+        static STATUS: RefCell<Option<gtk::Label>> = const { RefCell::new(None) };
+    }
+
+    pub fn open_room(app: &AppHandle) {
+        let opened = app
+            .state::<super::Current>()
+            .core
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|c| lume::open_browser(c.url()));
+        if !opened {
+            status(app, "Não foi possível abrir o navegador padrão.".into())
+        }
+    }
+
+    /// Updates the window from any thread.
+    pub fn status(app: &AppHandle, text: String) {
+        let _ = app.run_on_main_thread(move || {
+            STATUS.with(|s| {
+                if let Some(label) = &*s.borrow() {
+                    label.set_text(&text)
+                }
+            })
+        });
+    }
+
+    /// Must run on the main thread, where Tauri initialized GTK.
+    pub fn window(app: &AppHandle) {
+        let win = gtk::Window::new(gtk::WindowType::Toplevel);
+        win.set_title("Lume");
+        win.set_icon_name(Some("lume-desktop"));
+        win.set_default_size(440, 0);
+        win.set_resizable(false);
+        let column = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        column.set_border_width(24);
+        let title = gtk::Label::new(None);
+        title.set_markup("<span size='x-large' weight='bold'>Lume</span>");
+        let state = gtk::Label::new(Some("Abrindo o Lume…"));
+        state.set_line_wrap(true);
+        let hint = gtk::Label::new(Some(
+            "No Linux a sala abre no seu navegador, com voz, tela e o som dos aplicativos escolhidos pelo Lume. Mantenha esta janela aberta durante a chamada.",
+        ));
+        hint.set_line_wrap(true);
+        hint.set_max_width_chars(48);
+        hint.set_justify(gtk::Justification::Center);
+        hint.style_context().add_class("dim-label");
+        let open = gtk::Button::with_label("Abrir a sala no navegador");
+        open.style_context().add_class("suggested-action");
+        let quit = gtk::Button::with_label("Encerrar o Lume");
+        let a = app.clone();
+        open.connect_clicked(move |_| open_room(&a));
+        let a = app.clone();
+        quit.connect_clicked(move |_| a.exit(0));
+        let a = app.clone();
+        win.connect_delete_event(move |_, _| {
+            a.exit(0);
+            glib::Propagation::Stop
+        });
+        for w in [
+            title.upcast_ref::<gtk::Widget>(),
+            state.upcast_ref(),
+            hint.upcast_ref(),
+            open.upcast_ref(),
+            quit.upcast_ref(),
+        ] {
+            column.pack_start(w, false, false, 0);
+        }
+        win.add(&column);
+        win.show_all();
+        STATUS.with(|s| *s.borrow_mut() = Some(state));
+    }
+}
+
+async fn supervise(app: AppHandle) {
+    let (tx, mut restart) = mpsc::unbounded_channel();
+    let shell = Arc::new(Desktop { app: app.clone(), restart: tx });
+    loop {
+        let core = match lume::start(lume::Options {
+            capacity: lume::capacity_from_env(),
+            shell: Some(shell.clone()),
+            data_dir: lume::default_data_dir(),
+        })
+        .await
+        {
+            Ok(core) => core,
+            Err(e) => {
+                eprintln!("Não foi possível iniciar o núcleo local: {e}");
+                app.exit(1);
+                return;
+            }
+        };
+        let url: Url = core.url().parse().expect("endereço local");
+        let state = app.state::<Current>();
+        *state.origin.lock().unwrap() = origin_of(&url);
+        #[cfg(any(windows, target_os = "macos"))]
+        {
+            let app2 = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                if room_window(&app2, url).is_err() {
+                    app2.exit(1)
+                }
+            });
+        }
+        #[cfg(target_os = "linux")]
+        linux::status(
+            &app,
+            if lume::open_browser(url.as_str()) {
+                "Sala aberta no navegador.".into()
+            } else {
+                "Não foi possível abrir o navegador padrão.".into()
+            },
+        );
+        if let Some(old) = state.core.lock().unwrap().replace(core) {
+            old.close();
+        }
+        if restart.recv().await.is_none() {
+            return;
+        }
+    }
+}
+
+fn main() {
+    let app = tauri::Builder::default()
+        .manage(Current::default())
+        .setup(|app| {
+            #[cfg(target_os = "linux")]
+            linux::window(app.handle());
+            tauri::async_runtime::spawn(supervise(app.handle().clone()));
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("Lume");
+    app.run(|app, event| match event {
+        // Windows and macOS: closing the room window ends the app. Linux has
+        // no Tauri window and ends from its own control window.
+        RunEvent::ExitRequested { code: None, api, .. } if !IN_WINDOW => api.prevent_exit(),
+        RunEvent::Exit => {
+            if let Some(core) = app.state::<Current>().core.lock().unwrap().take() {
+                // Stops the tunnel helper and audio captures before the process ends.
+                core.close();
+            }
+        }
+        _ => {}
+    });
+}

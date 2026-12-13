@@ -6,8 +6,11 @@ use std::{
     time::{Duration, Instant},
 };
 use subtle::ConstantTimeEq;
+use axum::extract::ws::Utf8Bytes;
 use tokio::sync::mpsc::Sender;
-pub type Mail = Sender<String>;
+/// Outgoing text frames. Utf8Bytes is reference counted, so a broadcast is
+/// serialized once and shared by every recipient instead of copied.
+pub type Mail = Sender<Utf8Bytes>;
 pub const GRACE: Duration = Duration::from_secs(32);
 pub fn secret() -> String {
     let mut b = [0; 24];
@@ -140,7 +143,7 @@ pub enum Event {
     },
 }
 fn push(tx: &Mail, v: Value) {
-    let _ = tx.try_send(v.to_string());
+    let _ = tx.try_send(v.to_string().into());
 }
 struct Person {
     name: String,
@@ -257,7 +260,7 @@ impl Room {
         }
     }
     fn all(&self, v: Value) {
-        let s = v.to_string();
+        let s = Utf8Bytes::from(v.to_string());
         for u in self.users.values() {
             if let Some(tx) = &u.tx {
                 let _ = tx.try_send(s.clone());

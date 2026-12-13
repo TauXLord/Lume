@@ -1,4 +1,5 @@
 import {Mesh} from './rtc.js';
+import {connect as bridge} from './native.js';
 import {profile,prefs,load,save,invitation,code,thumbnail} from './settings.js';
 import {microphone,devices} from './audio.js';
 import {capture,sizing} from './capture.js';
@@ -9,15 +10,15 @@ let host=!!localKey,local=false,lan=false,started=false,closed=false,locked=fals
 let ws,endpoint,hello,sessionToken,mesh,grid,startTime,ticker,meter,attempt=0,deadline=0,nextAttempt,timeout;
 let users=[],waiting=[],profiles=new Map(),selected=new Set(),unread=0,muted=false;
 let captureRequest,microphoneRequest,sourceVersion=0;
-let screen=null,mic=null,talking=false,requesting=false,choosing=false,epoch=0,photo='',selectedIndex=-1;
-const native=window.lume,platform=native?.platform;
+let screen=null,mic=null,talking=false,requesting=false,choosing=false,epoch=0,photo='';
+let native=null,platform;
 const send=obj=>{if(ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify(obj))};
 const opt=(id,v,label)=>{const o=el('option','',label);o.value=v;$(id).append(o)};
 const username=s=>s.toLowerCase().normalize('NFD').replace(/[^a-z0-9._-]/g,'').slice(0,22);
 function report(e){return e.name==='NotAllowedError'?'Seleção cancelada ou sem permissão no sistema.':e.message||'Não foi possível iniciar a captura.'}
 function status(title,reason,pin=''){
  show('lobby');show('room',false);show('start',false);show('status');txt('headline',title);txt('reason',reason);
- show('pin',!!pin);show('cancel',!!pin);txt('pin',pin);show('restart',closed&&!!native);
+ show('pin',!!pin);show('cancel',!!pin);txt('pin',pin);show('restart',closed&&!!native?.canRestart);
 }
 function error(msg){
  show('status',false);show('start');show('error');txt('error',msg);
@@ -41,7 +42,7 @@ $('route').onchange=()=>changeRole(true);
 $('help').onclick=()=>panel('info');
 $('restart').onclick=()=>native?.restart();
 for(const id of ['close','back','save','understood'])$(id).onclick=()=>$('dialog').close();
-$('dialog').onclose=()=>{if(!$('picker').hidden&&!screen&&!choosing){sourceVersion++;audioVersion++;$('sources').replaceChildren();native?.stop()}};
+$('dialog').onclose=()=>{if(!$('picker').hidden&&!screen&&!choosing){sourceVersion++;audioVersion++;native?.stop().catch(()=>{})}};
 $('profile').onclick=()=>{
  photo=prefs.avatar;txt('profileError','');$('username').value=prefs.user;
  $('display').value=started?prefs.name:($('name').value||prefs.name);$('note').value=prefs.note;$('presence').value=prefs.status;
@@ -159,7 +160,7 @@ function finish(reason){
  send({t:'leave'});ws?.close();cleanup();sessionToken='';currentInvite='';$('link').value='';
  $('messages').replaceChildren();$('roster').replaceChildren();$('queue').replaceChildren();
  show('invite',false);show('roominfo',false);show('toast',false);
- status(started?'Sala encerrada':'Pedido encerrado',reason+(native?'':host?' Abra o programa para criar outra sala.':' Abra o convite para voltar.'));
+ status(started?'Sala encerrada':'Pedido encerrado',reason+(native?.canRestart?'':host?' Abra o programa para criar outra sala.':' Abra o convite para voltar.'));
 }
 function metrics(){
  const secs=Math.floor((Date.now()-startTime)/1000),pad=n=>String(n).padStart(2,'0');
@@ -244,7 +245,7 @@ $('start').onsubmit=async e=>{
   let target;
   if(host)target={origin:location.origin,key:localKey};
   else target=invitation(invited?location.origin+'/#i='+invited:$('address').value);
-  if(target.pin){if(!native)throw Error('Abra o convite local no app Lume.');await native.pin(target.host,target.pin)}
+  if(target.pin){if(!native)throw Error('Abra o convite local no app Lume.');target.origin=await native.relay(target.origin,target.pin)}
   prefs.name=name;
   if(!prefs.user)prefs.user=username(name).length>=2?username(name):'lume'+crypto.randomUUID().slice(0,6);
   save(true);endpoint=target.origin;
@@ -287,6 +288,8 @@ $('options').onclick=async()=>{
  if(!('setSinkId' in HTMLMediaElement.prototype)){$('output').disabled=true;$('output').options[0].text='Use a saída do sistema'}
 };
 let audioVersion=0;
+// In the browser the call itself plays through the browser. Leave it out by default.
+const browsers=/chrom|firefox|brave|edge|opera|vivaldi|librewolf|zen/i;
 async function optionsAudio(){
  const version=++audioVersion,mode=$('audioMode').value;
  const apps=$('apps');apps.replaceChildren();$('audioDevice').replaceChildren();
@@ -298,7 +301,7 @@ async function optionsAudio(){
   window:'Selecione uma janela e escolha o áudio da janela no seletor. Depende do sistema e do navegador.',
   device:'Escolha uma entrada virtual que receba apenas o aplicativo desejado. Não selecione o microfone da chamada.',
   mix:'Marque apenas os aplicativos que deseja enviar. Os demais ficam fora da mistura, inclusive aplicativos que abrirem depois.',
-  omit:'Marque as fontes que devem ficar de fora. Só as fontes atuais desmarcadas serão enviadas. O Lume fica fora da lista. Novas fontes não entram sozinhas.',
+  omit:'Marque as fontes que devem ficar de fora. Só as fontes atuais desmarcadas serão enviadas. Discord e o navegador da chamada começam marcados. Novas fontes não entram sozinhas.',
   exclude:'O Windows permite excluir uma árvore de processos. Para evitar vários aplicativos, use a seleção de fontes.'
  }[mode]);txt('pickError','');
  try{
@@ -314,50 +317,36 @@ async function optionsAudio(){
    for(const x of list){
     const label=el('label','check'),input=el('input');
     input.type=mode==='exclude'?'radio':'checkbox';input.name='app';input.value=x.id;
-    input.checked=x.id===-1||(mode==='omit'&&/discord/i.test(x.label));
+    input.checked=x.id===-1||(mode==='omit'&&(/discord/i.test(x.label)||native.shell==='browser'&&browsers.test(x.label)));
     label.append(input,el('span','',x.label));apps.append(label);
    }
   }
  }catch{txt('pickError','Não foi possível consultar as entradas de áudio. Use uma fonte virtual ou compartilhe sem áudio.')}
 }
 $('audioMode').onchange=optionsAudio;
-$('share').onclick=async()=>{
+// System sound from the Rust core. On Windows only inside the app window, where
+// the app can exclude its own process tree and so the voices of the call.
+function nativeSystem(){return !!native?.processAudio&&(platform==='linux'||platform==='win32'&&native.shell==='window')}
+$('share').onclick=()=>{
  if(screen){endCapture();return}
  if(choosing)return;
  if(!navigator.mediaDevices?.getDisplayMedia)return toast('Este dispositivo não oferece captura de tela.');
- const sources=++sourceVersion;selectedIndex=-1;$('go').disabled=!!native;
- $('sources').replaceChildren();$('audioMode').replaceChildren();
+ sourceVersion++;$('go').disabled=false;
+ $('audioMode').replaceChildren();
  opt('audioMode','none','Sem áudio');
- opt('audioMode','system','Áudio do sistema');
- if(!native){
+ opt('audioMode','system',nativeSystem()&&platform==='win32'?'Áudio do sistema sem a chamada':'Áudio do sistema');
+ if(native?.shell!=='window'){
   opt('audioMode','tab','Som de uma aba');
   if(navigator.mediaDevices.getSupportedConstraints().windowAudio)opt('audioMode','window','Som de uma janela');
  }
  if(native?.processAudio){
   opt('audioMode','mix','Som de aplicativos escolhidos');
   opt('audioMode','omit','Aplicativos ativos com exclusões');
-  if(platform==='win32')opt('audioMode','exclude','Sistema exceto um aplicativo');
+  if(platform==='win32'&&native.shell==='window')opt('audioMode','exclude','Sistema exceto um aplicativo');
  }
  opt('audioMode','device','Entrada de áudio dedicada');
  optionsAudio();panel('picker');
- if(!native){
-  txt('pickText','Escolha a fonte no seletor do navegador após clicar em Iniciar transmissão. Jogos em janela aparecem como janelas.');
-  return;
- }
- txt('pickText','Carregando monitores, janelas e jogos…');
- try{
-  const items=await native.sources();
-  if(sources!==sourceVersion)return;
-  if(!$('dialog').open||$('picker').hidden){native.stop();return}
-  txt('pickText',items.length?'Selecione um monitor, uma janela ou um jogo. Para transmitir só uma aba, entre pelo navegador.':'Nenhuma fonte encontrada. Confira as permissões de captura do sistema.');
-  for(const item of items){
-   const b=el('button','source');b.title=item.name;
-   if(item.thumb){const img=el('img');img.alt='';img.src=item.thumb;b.append(img)}else b.append(icon('monitor-up'));
-   b.append(el('span','',item.name));
-   b.onclick=()=>{selectedIndex=item.index;$('go').disabled=false;for(const x of $('sources').children)x.classList.toggle('chosen',x===b)};
-   $('sources').append(b);
-  }
- }catch{txt('pickError','O sistema não liberou as fontes de captura. Confira a permissão para gravar a tela.')}
+ txt('pickText',native?.shell==='window'?'Depois de clicar em Iniciar transmissão, escolha a tela ou a janela no seletor do sistema. Jogos em janela aparecem como janelas.':'Escolha a fonte no seletor do navegador após clicar em Iniciar transmissão. Jogos em janela aparecem como janelas.');
 };
 $('go').onclick=async()=>{
  if(choosing||screen)return;
@@ -370,13 +359,16 @@ $('go').onclick=async()=>{
  const device=$('audioDevice').value;
  $('dialog').close();
  try{
-  const whole=platform==='linux'&&mode==='system';
-  const result=await capture({index:selectedIndex,mode:whole?'mix':mode,ids:whole?[-2]:ids,device,surface:mode==='tab'?'browser':'window'},()=>endCapture(),toast,captureRequest.signal,controls);
+  // With the native core, system sound comes from Rust: on Windows without the
+  // call itself, on Linux from the monitor of the default output.
+  const pick=mode==='system'&&nativeSystem()?(platform==='linux'?{mode:'mix',ids:[-2]}:{mode:'exclude',ids:[-1]}):{mode,ids};
+  const result=await capture({...pick,device,surface:mode==='tab'?'browser':'window'},()=>endCapture(),toast,captureRequest.signal,controls);
   if(closed||generation!==epoch){result.close();return}
   screen=result;send({t:'share',on:true});update();
- }catch(e){if(generation===epoch&&!closed)toast(report(e))}finally{choosing=false;captureRequest=null;controls();$('sources').replaceChildren()}
+ }catch(e){if(generation===epoch&&!closed)toast(report(e))}finally{choosing=false;captureRequest=null;controls()}
 };
 async function init(){
+ native=window.lume=await bridge(localKey).catch(()=>null);platform=native?.platform;
  await load();$('name').value=prefs.name;
  if(!window.isSecureContext||!window.RTCPeerConnection)return status('WebRTC indisponível','Abra o aplicativo ou use um navegador compatível com WebRTC.');
  if(!/^[a-f0-9]{48}$/.test(localKey||invited||'')){

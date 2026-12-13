@@ -1,0 +1,152 @@
+# Tests every push and builds the installers. A tag such as v2.0.0-beta.3
+# also creates a draft pre-release with the installers and their SHA-256.
+name: Lume
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lume-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Testes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Bibliotecas do sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev pulseaudio pulseaudio-utils xvfb
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal -c clippy
+          rustup default stable
+      - name: Testes do núcleo e lint
+        run: |
+          cargo test --locked --workspace
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Compilação
+        run: |
+          cargo build --locked -p lume
+          cargo build --release --locked -p lume
+      - name: Interface
+        run: node --test tests/interface.mjs
+      - name: Dependências de teste
+        run: |
+          npm ci --prefix tests
+          npm install --prefix tests --no-save playwright@1.63.0
+          npx --prefix tests playwright install --with-deps chromium
+          python -m venv .venv
+          .venv/bin/python -m pip install -r tests/requirements.txt
+      - name: WebRTC com libwebrtc
+        run: node tests/media.mjs target/release/lume
+      - name: Sala com 24 pessoas e rede local
+        run: |
+          .venv/bin/python tests/loopback.py target/release/lume
+          .venv/bin/python tests/loopback.py target/debug/lume --lan
+      - name: Ponte nativa, áudio de aplicativos e navegador
+        run: xvfb-run -a bash tests/null-audio.sh target/debug/lume target/release/lume
+
+  bundle:
+    name: Instalador ${{ matrix.name }}
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundles: nsis
+          - name: macOS Apple Silicon
+            os: macos-latest
+            target: aarch64-apple-darwin
+            bundles: app,dmg
+          - name: macOS Intel
+            os: macos-latest
+            target: x86_64-apple-darwin
+            bundles: app,dmg
+          - name: Linux
+            os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            bundles: deb
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Bibliotecas do sistema
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add ${{ matrix.target }}
+      - name: Componente de internet (cloudflared oficial, hash conferido)
+        run: python scripts/helper.py ${{ matrix.target }}
+      - name: Instalador
+        working-directory: desktop
+        run: |
+          npm ci
+          npx tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config tauri.helper.json
+      - name: Compactar o app do Mac
+        if: runner.os == 'macOS'
+        run: |
+          cd target/${{ matrix.target }}/release/bundle/macos
+          ditto -c -k --keepParent Lume.app "Lume-${{ matrix.target }}.app.zip"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Lume-${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            target/${{ matrix.target }}/release/bundle/nsis/*.exe
+            target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+            target/${{ matrix.target }}/release/bundle/macos/*.zip
+            target/${{ matrix.target }}/release/bundle/deb/*.deb
+
+  release:
+    name: Pré-lançamento
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: bundle
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Rascunho com SHA-256
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          gh release create "${{ github.ref_name }}" * --repo "${{ github.repository }}" --draft --prerelease --title "Lume ${{ github.ref_name }}" --notes "Instaladores gerados automaticamente. Confira o SHA-256 em SHA256SUMS.txt."
