@@ -1,4 +1,4 @@
-# Lume 2.0.0-beta.3
+# Lume 2.0.0-beta.4
 
 **Versão de desenvolvimento em revisão.** Não há release estável desta revisão. O cadastro agora é opcional. Abra **Conta** para criar uma identidade e guarde a chave de recuperação. Sair da sala preserva a conta. Por padrão ela fica neste computador. Para entrar em mais de um dispositivo e usar a lista de amigos compartilhada, configure um diretório comum antes do cadastro.
 

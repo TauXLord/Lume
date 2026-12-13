@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory() as tmp:
         target.parent.mkdir(exist_ok=True,parents=True)
         target.write_text(txt)
     save('DEBIAN/control','''Package: lume-desktop
-Version: 2.0.0~beta3
+Version: 2.0.0~beta4
 Section: net
 Priority: optional
 Architecture: amd64

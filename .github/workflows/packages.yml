@@ -1,5 +1,7 @@
 name: Pacotes de teste e rascunho assinado
 on:
+  push:
+    branches: [release/beta]
   pull_request:
     paths:
       - '.github/workflows/packages.yml'
@@ -11,81 +13,56 @@ on:
       - 'Cargo.*'
   workflow_dispatch:
     inputs:
-      draft:
-        description: Criar rascunho beta após testes e assinatura do manifesto
-        type: boolean
-        default: false
-permissions:
-  contents: read
-jobs:
-  tests:
-    if: github.event_name == 'workflow_dispatch'
-    uses: ./.github/workflows/ci.yml
-  apple:
-    runs-on: macos-15
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: npm ci --prefix mobile && npm --prefix mobile run prepare:mobile
-      - run: xcodebuild -project mobile/ios/App/App.xcodeproj -scheme App -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
-  desktop:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-2022, macos-15, macos-15-intel]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    env:
-      LUME_UPDATE_PUBLIC_KEY: ${{ vars.LUME_UPDATE_PUBLIC_KEY }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: rustup update stable
-      - run: cargo +stable test --locked
-      - run: cargo +stable build --locked --release
-      - run: npm ci --prefix desktop --ignore-scripts
-      - run: node desktop/node_modules/electron/install.js
-      - run: npm ci --prefix scripts --ignore-scripts
-      - if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          choco install nsis -y
-          "C:\Program Files (x86)\NSIS" >> $env:GITHUB_PATH
-      - run: python scripts/bundle.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: desktop-${{ matrix.os }}
-          path: dist/Lume-*
-          if-no-files-found: error
-  draft:
+      sign:
     needs: [desktop, apple, tests]
-    if: inputs.draft && github.ref == 'refs/heads/main'
+    if: >-
+      github.repository == 'TauXLord/Lume' &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/release/beta') ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.draft))
     runs-on: ubuntu-24.04
-    environment: beta
+    timeout-minutes: 15
     permissions:
-      contents: write
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - run: npm ci --prefix desktop --omit=dev --ignore-scripts
       - uses: actions/download-artifact@v4
         with:
           pattern: desktop-*
           merge-multiple: true
           path: dist
       - run: node scripts/manifest.cjs dist
-        env:
-          LUME_UPDATE_PUBLIC_KEY: ${{ vars.LUME_UPDATE_PUBLIC_KEY }}
-          LUME_UPDATE_PRIVATE_KEY: ${{ secrets.LUME_UPDATE_PRIVATE_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: assinatura
+          path: dist/manifest.*
+          if-no-files-found: error
+  draft:
+    needs: sign
+    if: inputs.draft && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: beta
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: assinatura
+          path: dist
       - shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

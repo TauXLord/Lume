@@ -53,3 +53,25 @@ test('assinatura, alvo e hash são verificados antes da entrega ao sistema', asy
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('certificado limitado ao workflow e ref oficiais, sem aceitar beta como estável', () => {
+  const {policy} = require('../desktop/signature.cjs');
+  const sha = 'a'.repeat(40);
+  const ref = 'refs/heads/release/beta';
+  const tag = 'v2.0.0-beta.4';
+  const id = new RegExp(policy(tag, ref, sha).certificateIdentityURI);
+  const uri = 'https://github.com/TauXLord/Lume/.github/workflows/packages.yml@' + ref;
+  assert.ok(id.test(uri));
+  for (const wrong of [uri+'2', 'x'+uri, uri.replace('TauXLord','fork'),
+    uri.replace('packages.yml','packagesXyml'), uri.replace('github.com','githubXcom')])
+    assert.ok(!id.test(wrong));
+  assert.throws(() => policy('v2.0.0', ref, sha));
+  assert.throws(() => policy(tag, 'refs/pull/1/merge', sha));
+  assert.throws(() => policy(tag, 'refs/heads/main', 'abc'));
+});
+test('recusa chave autoassinada sem certificado e envelope de outro tipo', async () => {
+  const {trustedManifest} = require('../desktop/signature.cjs');
+  for (const proof of [{}, {dsseEnvelope:{},messageSignature:{}}])
+    await assert.rejects(trustedManifest(Buffer.from('{}'),Buffer.alloc(64),
+      Buffer.from(JSON.stringify(proof)),'v2.0.0','linux-x64'),/incompleto/);
+});

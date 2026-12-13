@@ -533,7 +533,7 @@ async fn main() -> std::io::Result<()> {
     let owner = routes(s.clone(), true);
     let visitors = routes(s.clone(), false);
     println!(
-        "Lume 2.0 beta 3 • Compartilhamento de tela\nMantenha o Lume aberto. Convide pelo botão dentro da sala."
+        "Lume 2.0 beta 4 • Compartilhamento de tela\nMantenha o Lume aberto. Convide pelo botão dentro da sala."
     );
     if std::env::args().any(|a| a == "--no-open") || !launch(&url) {
         println!("Endereço local privado. Não envie a ninguém.\n{url}")

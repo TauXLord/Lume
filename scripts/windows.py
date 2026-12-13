@@ -39,7 +39,7 @@ WriteUninstaller "$INSTDIR\Desinstalar.exe"
 CreateShortCut "$SMPROGRAMS\Lume.lnk" "$INSTDIR\Lume.exe"
 CreateShortCut "$DESKTOP\Lume.lnk" "$INSTDIR\Lume.exe"
 WriteRegStr HKCU "{registry}" "DisplayName" "Lume Desktop 2 Beta"
-WriteRegStr HKCU "{registry}" "DisplayVersion" "2.0.0-beta.3"
+WriteRegStr HKCU "{registry}" "DisplayVersion" "2.0.0-beta.4"
 WriteRegStr HKCU "{registry}" "DisplayIcon" "$INSTDIR\Lume.exe"
 WriteRegStr HKCU "{registry}" "UninstallString" '"$INSTDIR\Desinstalar.exe"'
 SectionEnd

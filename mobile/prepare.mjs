@@ -96,7 +96,7 @@ await edit(xml, 'android:allowBackup="true"', 'android:allowBackup="false"');
 await edit(
   'android/app/build.gradle',
   /versionCode 1\s+versionName "1.0"/,
-  'versionCode 200003\n        versionName "2.0.0-beta.3"',
+  'versionCode 200004\n        versionName "2.0.0-beta.4"',
 );
 await edit(
   'ios/App/App.xcodeproj/project.pbxproj',

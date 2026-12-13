@@ -1,16 +1,9 @@
 'use strict';
-const { verify, createHash, createPublicKey } = require('node:crypto');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const semver = require('semver');
-const repo = 'TauXLord/Lume';
-const suffix = {
-  'win32-x64': 'exe',
-  'darwin-arm64': 'zip',
-  'darwin-x64': 'zip',
-  'linux-x64': 'deb',
-};
-const current = require('./package.json').version;
+const { repo, targets: suffix, version: current, trustedManifest, authenticate } = require('./signature.cjs');
 
 function newest(list, channel, version = current) {
   if (!Array.isArray(list)) throw Error('Resposta inválida do GitHub.');
@@ -26,24 +19,6 @@ function newest(list, channel, version = current) {
         semver.gt(r.tag_name, version),
     )
     .sort((a, b) => semver.rcompare(a.tag_name, b.tag_name))[0];
-}
-function authenticate(raw, sig, pem, tag, target) {
-  const key = createPublicKey(pem);
-  if (key.asymmetricKeyType !== 'ed25519' || !verify(null, raw, key, sig))
-    throw Error('Assinatura inválida.');
-  const doc = JSON.parse(raw);
-  const file = doc.files?.[target];
-  if (
-    !suffix[target] ||
-    doc.version !== tag.slice(1) ||
-    file?.name !== 'Lume-' + target + '.' + suffix[target] ||
-    !/^[0-9a-f]{64}$/.test(file.sha256) ||
-    !Number.isSafeInteger(file.size) ||
-    file.size < 1 ||
-    file.size > 600e6
-  )
-    throw Error('Manifesto incompatível com este dispositivo.');
-  return file;
 }
 async function transfer(url, max, write) {
   const response = await fetch(url, {
@@ -81,17 +56,11 @@ async function verifyFile(file, expected) {
 }
 function register({ app, shell, dialog, handle, window }) {
   const target = process.platform + '-' + process.arch;
-  let pem;
-  try {
-    pem = require('node:fs').readFileSync(
-      path.join(__dirname, 'updates.pub'),
-      'utf8',
-    );
-  } catch {}
   let busy = false,
     inCall = true,
     ready = null,
-    release = null;
+    release = null,
+    selected = null;
   const notify = (data) => window()?.webContents.send('updates', data);
   const run =
     (fn) =>
@@ -101,27 +70,32 @@ function register({ app, shell, dialog, handle, window }) {
       try {
         await fn(...args);
       } catch (e) {
-        notify({ phase: 'error', text: e.message.slice(0, 160) });
+        notify({ phase: ready ? 'ready' : 'error', retry: release && !ready ? 'download' : null,
+          text: e.message.slice(0, 160) });
       } finally {
         busy = false;
       }
     };
   async function download() {
-    if (!release || !pem)
-      throw Error(
-        'É necessária uma chave pública incorporada pelo distribuidor.',
-      );
+    if (!release || ready) throw Error('Consulte a versão antes de baixar.');
     const base =
       'https://github.com/' +
       repo +
       '/releases/download/' +
       release.tag_name +
       '/';
-    const [raw, sig] = await Promise.all([
+    notify({ phase: 'verifying', text: 'Verificando a assinatura do Lume…' });
+    const [raw, sig, proof] = await Promise.all([
       bytes(base + 'manifest.json', 65536),
       bytes(base + 'manifest.sig', 64),
+      bytes(base + 'manifest.sigstore.json', 256000),
     ]);
-    const expected = authenticate(raw, sig, pem, release.tag_name, target);
+    const expected = await trustedManifest(raw, sig, proof, release.tag_name, target,
+      path.join(app.getPath('userData'), 'sigstore')).catch((error) => {
+        if (error.code?.startsWith?.('TUF_'))
+          throw Error('Não foi possível consultar a cadeia de confiança. Tente novamente.');
+        throw Error('Não foi possível confirmar a assinatura oficial. Download bloqueado.');
+      });
     const dir = await fs.mkdtemp(
       path.join(app.getPath('temp'), 'lume-update-'),
     );
@@ -162,9 +136,15 @@ function register({ app, shell, dialog, handle, window }) {
   handle(
     'check',
     run(async (channel, automatic) => {
+      if (channel !== selected && ready) {
+        await fs.rm(ready.dir, { recursive: true, force: true });
+        ready = null;
+      }
+      selected = channel;
       if (ready)
         return notify({ phase: 'ready', text: 'Atualização já verificada.' });
       if (!suffix[target]) throw Error('Não há pacote para esta plataforma.');
+      release = null;
       const list = JSON.parse(
         await bytes(
           'https://api.github.com/repos/' + repo + '/releases?per_page=40',
@@ -182,12 +162,10 @@ function register({ app, shell, dialog, handle, window }) {
         text:
           release.tag_name +
           ' · ' +
-          target +
-          (pem ? '' : ' · Instalação bloqueada sem chave pública.'),
+          target,
         notes: String(release.body || '').slice(0, 5000),
-        signed: !!pem,
       });
-      if (automatic === true && pem) await download();
+      if (automatic === true) await download();
     }),
   );
   handle('download', run(download));
@@ -204,7 +182,14 @@ function register({ app, shell, dialog, handle, window }) {
         defaultId: 0,
       });
       if (consent.response !== 1) return;
-      await verifyFile(ready.file, ready.expected);
+      try {
+        await verifyFile(ready.file, ready.expected);
+      } catch (error) {
+        const corrupt = ready;
+        ready = null;
+        await fs.rm(corrupt.dir, { recursive: true, force: true });
+        throw error;
+      }
       if (inCall) throw Error('Atualização adiada durante a chamada.');
       const failure = await shell.openPath(ready.file);
       if (failure) throw Error('O sistema não abriu o instalador.');

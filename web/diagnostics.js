@@ -114,7 +114,7 @@ export function diagnostics(getMesh) {
       }
       const system = await window.lume?.metrics().catch(() => undefined);
       last = {
-        version: '2.0.0-beta.3',
+        version: '2.0.0-beta.4',
         uptimeSeconds: Math.floor(performance.now() / 1000),
         system,
         transport: navigator.connection?.type,

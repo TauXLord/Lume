@@ -1,29 +1,38 @@
 'use strict';
 const { readFileSync, writeFileSync } = require('node:fs');
-const { createPrivateKey, sign, createHash, verify } = require('node:crypto');
+const { generateKeyPairSync, sign, createHash } = require('node:crypto');
 const path = require('node:path');
-const { version } = require('../desktop/package.json');
-const dir = process.argv[2];
-const key = createPrivateKey(process.env.LUME_UPDATE_PRIVATE_KEY);
-if (key.asymmetricKeyType !== 'ed25519') throw Error('Use Ed25519');
-const files = {};
-for (const [target, ext] of Object.entries({
-  'linux-x64': 'deb',
-  'win32-x64': 'exe',
-  'darwin-arm64': 'zip',
-  'darwin-x64': 'zip',
-})) {
-  const name = 'Lume-' + target + '.' + ext;
-  const data = readFileSync(path.join(dir, name));
-  files[target] = {
-    name,
-    size: data.length,
-    sha256: createHash('sha256').update(data).digest('hex'),
-  };
+const { createRequire } = require('node:module');
+const desktop = createRequire(require.resolve('../desktop/package.json'));
+const { version, repo, targets, policy, trustedManifest } = desktop('./signature.cjs');
+
+async function build(dir) {
+  const { GITHUB_REF: ref, GITHUB_SHA: commit, GITHUB_REPOSITORY } = process.env;
+  const tag = 'v' + version;
+  if (GITHUB_REPOSITORY !== repo || !tag.includes('-beta.'))
+    throw Error('Somente betas do repositório oficial.');
+  policy(tag, ref, commit);
+  const files = {};
+  for (const [target, ext] of Object.entries(targets)) {
+    const name = 'Lume-' + target + '.' + ext;
+    const data = readFileSync(path.join(dir, name));
+    files[target] = { name, size: data.length, sha256: createHash('sha256').update(data).digest('hex') };
+  }
+  const pair = generateKeyPairSync('ed25519');
+  const publicKey = pair.publicKey.export({ type: 'spki', format: 'pem' });
+  const raw = Buffer.from(JSON.stringify({ version, ref, commit, files, publicKey }, null, 2));
+  const sig = sign(null, raw, pair.privateKey);
+  const bundle = await desktop('sigstore').sign(raw, { timeout: 30000 });
+  const proof = Buffer.from(JSON.stringify(bundle));
+  for (const target of Object.keys(targets))
+    await trustedManifest(raw, sig, proof, tag, target);
+  for (const [name, bytes] of Object.entries({
+    'manifest.json': raw, 'manifest.sig': sig, 'manifest.sigstore.json': proof,
+  })) writeFileSync(path.join(dir, name), bytes, { flag: 'wx' });
+  console.log('Manifesto assinado e verificado para quatro plataformas.', tag, commit);
 }
-const manifest = Buffer.from(JSON.stringify({ version, files }, null, 2));
-const signature = sign(null, manifest, key);
-if (!verify(null, manifest, process.env.LUME_UPDATE_PUBLIC_KEY, signature))
-  throw Error('Chave pública incompatível');
-writeFileSync(path.join(dir, 'manifest.json'), manifest);
-writeFileSync(path.join(dir, 'manifest.sig'), signature);
+build(process.argv[2]).catch(e => {
+  // Never log a token or a nested HTTP error from an OIDC provider.
+  console.error('Falha na assinatura ou verificação:', e.code || e.name);
+  process.exitCode = 1;
+});
