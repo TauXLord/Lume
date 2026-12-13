@@ -118,6 +118,9 @@ mod imp {
             .collect())
     }
     /// The monitor of the default output: everything that plays on it.
+    pub async fn window(_: &str) -> io::Result<Source> {
+        Err(io::Error::other("Indisponível"))
+    }
     pub async fn whole() -> io::Result<Source> {
         let name = String::from_utf8(pactl(&["get-default-sink"]).await?)
             .map_err(io::Error::other)?
@@ -179,7 +182,7 @@ mod imp {
 #[cfg(windows)]
 mod imp {
     use super::*;
-    pub use crate::system_audio::{sessions, supported};
+    pub use crate::system_audio::{sessions, supported, window};
     use std::sync::{Arc, atomic::AtomicBool};
     pub async fn whole() -> io::Result<Source> {
         Err(io::Error::other("Indisponível"))
@@ -209,6 +212,9 @@ mod imp {
     pub async fn sessions(_: &str) -> io::Result<Vec<Source>> {
         Ok(Vec::new())
     }
+    pub async fn window(_: &str) -> io::Result<Source> {
+        Err(io::Error::other("Indisponível"))
+    }
     pub async fn whole() -> io::Result<Source> {
         Err(io::Error::other("Indisponível"))
     }
@@ -221,4 +227,4 @@ mod imp {
     }
 }
 
-pub use imp::{open, sessions, supported, whole};
+pub use imp::{open, sessions, supported, whole, window};

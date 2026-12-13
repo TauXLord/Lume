@@ -190,7 +190,6 @@
     <span class="eyebrow"><svg class="ico" aria-hidden="true"><use href="#i-lock-keyhole"/></svg> SALA PRIVADA</span>
     <h1 id="title">Entre amigos</h1>
     <p id="intro">Converse por voz e assista a várias telas ao mesmo tempo.</p>
-    <a id="openApp" hidden>Abrir no Lume instalado</a> <a id="install" hidden href="https://github.com/TauXLord/Lume/releases" target="_blank" rel="noopener noreferrer">Instalar e voltar a este convite</a>
     <div class="seg" id="joinTabs"><button type="button" id="createTab">Criar sala</button><button type="button" id="joinTab">Entrar</button></div>
     <label for="name">Nome de exibição</label>
     <div class="input"><svg class="ico" aria-hidden="true"><use href="#i-user-round"/></svg><input id="name" placeholder="Como quer ser chamado?" maxlength="26" required autocomplete="off"></div>
@@ -202,6 +201,14 @@
     <button type="submit" id="online" class="primary full"><svg class="ico" aria-hidden="true"><use href="#i-monitor-up"/></svg><span id="action">Criar sala</span></button>
     <p class="fine" id="explain"></p><p role="alert" id="error" hidden></p>
    </form>
+   <div id="handoff" hidden>
+    <span class="eyebrow"><svg class="ico" aria-hidden="true"><use href="#i-lock-keyhole"/></svg> CONVITE</span>
+    <h1 id="handoffTitle">Abrindo o Lume…</h1>
+    <p id="handoffText">Este convite abre no aplicativo Lume. Se o navegador perguntar, permita abrir o Lume.</p>
+    <button type="button" class="primary full" id="openApp"><svg class="ico" aria-hidden="true"><use href="#i-monitor-up"/></svg>Abrir no Lume</button>
+    <button type="button" class="secondary full" id="install">Ainda não tenho o Lume: baixar</button>
+    <p class="fine">Depois de instalar, volte aqui e clique em Abrir no Lume. <button type="button" class="link" id="inBrowser">Entrar pelo navegador</button></p>
+   </div>
    <div id="status" hidden>
     <span class="eyebrow"><svg class="ico" aria-hidden="true"><use href="#i-lock-keyhole"/></svg> LUME</span><h1 id="headline"></h1><p id="reason"></p><strong id="pin" hidden></strong>
     <button class="secondary full" id="cancel" hidden>Cancelar pedido</button><button class="primary full" id="restart" hidden>Voltar ao início</button>

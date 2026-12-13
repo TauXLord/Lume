@@ -129,7 +129,7 @@ fn room_window(app: &AppHandle, url: Url) -> tauri::Result<()> {
         return w.navigate(url);
     }
     let nav = app.clone();
-    WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+    let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
         .title("Lume")
         .inner_size(1220.0, 810.0)
         .min_inner_size(740.0, 540.0)
@@ -137,9 +137,51 @@ fn room_window(app: &AppHandle, url: Url) -> tauri::Result<()> {
         // Only the private address of the current core may load in the window.
         .on_navigation(move |u| origin_of(u) == *nav.state::<Current>().origin.lock().unwrap())
         .on_new_window(|_, _| NewWindowResponse::Deny)
-        .on_download(|_, _| false)
-        .build()
-        .map(|_| ())
+        .on_download(|_, _| false);
+    // A shared game usually covers the Lume window. Keep the page, its
+    // capture and its encoder at full speed while it is hidden.
+    #[cfg(windows)]
+    let builder = builder.additional_browser_args(concat!(
+        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion,msImageViewer,msEdgeImageViewer,msVisualSearch,msEdgeMouseGestures,msShowReadAloud,msEdgeTranslate,AutofillServerCommunication",
+        " --disable-background-timer-throttling --disable-renderer-backgrounding",
+        " --disable-backgrounding-occluded-windows"
+    ));
+    #[cfg(target_os = "macos")]
+    let builder =
+        builder.background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
+    let window = builder.build()?;
+    // The room is an app screen, not a web page: no browser menus, shortcuts,
+    // zoom, autofill, image viewer or status bar.
+    #[cfg(windows)]
+    let _ = window.with_webview(|w| unsafe {
+        use webview2_com::Microsoft::Web::WebView2::Win32::*;
+        use windows_core::Interface;
+        let Ok(core) = w.controller().CoreWebView2() else {
+            return;
+        };
+        let Ok(settings) = core.Settings() else {
+            return;
+        };
+        let _ = settings.SetAreDefaultContextMenusEnabled(false);
+        let _ = settings.SetIsZoomControlEnabled(false);
+        let _ = settings.SetIsStatusBarEnabled(false);
+        if let Ok(s) = settings.cast::<ICoreWebView2Settings3>() {
+            let _ = s.SetAreBrowserAcceleratorKeysEnabled(false);
+        }
+        if let Ok(s) = settings.cast::<ICoreWebView2Settings4>() {
+            let _ = s.SetIsGeneralAutofillEnabled(false);
+            let _ = s.SetIsPasswordAutosaveEnabled(false);
+        }
+        if let Ok(s) = settings.cast::<ICoreWebView2Settings5>() {
+            let _ = s.SetIsPinchZoomEnabled(false);
+        }
+        if let Ok(s) = settings.cast::<ICoreWebView2Settings6>() {
+            let _ = s.SetIsSwipeNavigationEnabled(false);
+        }
+    });
+    #[cfg(not(windows))]
+    drop(window);
+    Ok(())
 }
 
 #[cfg(target_os = "linux")]

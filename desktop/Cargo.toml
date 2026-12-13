@@ -27,6 +27,9 @@ tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 # Saved sign-in in the system keychain.
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
+# Turns off WebView2's own browser features (menus, shortcuts, image viewer).
+webview2-com = "0.38"
+windows-core = "0.61"
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }
 

@@ -196,3 +196,6 @@ details{margin-top:18px}summary,a{color:var(--mint);cursor:pointer}summary{font-
 #roomIcon{border-radius:10px}
 @media(max-width:425px){header:has(#invite:not([hidden])) .brand{font-size:0;gap:0}#access{max-width:74px}}
 @media(min-width:581px) and (max-width:850px){#roominfo #timer,#roomIcon{display:none}#mode{max-width:92px}}
+.link{display:inline;min-height:0;padding:0;border:none;color:var(--dim);font-weight:500;text-decoration:underline;font-size:inherit}.link:hover{color:inherit}
+/* App screen, not a web page: no selecting or dragging the interface itself. */
+.app{-webkit-user-select:none;user-select:none}.app img{-webkit-user-drag:none;pointer-events:none}.app input,.app textarea,.app #messages,.app #link{-webkit-user-select:text;user-select:text}

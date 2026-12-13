@@ -450,6 +450,23 @@ async fn audio(bridge: &Bridge, conn: &mut Conn, out: &capture::Out, args: &Valu
         return Err("Encerre a troca de fonte em andamento.".into());
     }
     let mode = args["mode"].as_str().unwrap_or("");
+    if mode == "window" {
+        // The sound of the window picked in the system dialog, with every
+        // process the window's program started.
+        if !capture::supported() {
+            return Err("Áudio de aplicativos indisponível neste sistema.".into());
+        }
+        let label = args["window"].as_str().unwrap_or("");
+        if label.is_empty() || label.len() > 600 {
+            return Err("Janela não identificada.".into());
+        }
+        let source = capture::window(label).await.map_err(|e| e.to_string())?;
+        conn.next = conn.next.wrapping_add(1).max(1);
+        let group = conn.next;
+        conn.jobs
+            .insert(group, vec![capture::open(&source, false, group, out.clone())]);
+        return Ok(group);
+    }
     let ids: Vec<i64> = args["ids"]
         .as_array()
         .map(|a| a.iter().filter_map(Value::as_i64).collect())
@@ -486,7 +503,7 @@ async fn audio(bridge: &Bridge, conn: &mut Conn, out: &capture::Out, args: &Valu
                 .playing
                 .iter()
                 .find(|p| p.id == id)
-                .and_then(|c| now.iter().find(|x| x.id == c.id && x.label == c.label))
+                .and_then(|c| now.iter().find(|x| x.id == c.id))
                 .ok_or("O aplicativo de áudio foi fechado.")?;
             picked.push(found.clone());
         }

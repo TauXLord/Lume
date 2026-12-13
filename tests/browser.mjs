@@ -36,7 +36,8 @@ try{
  await a.click('#invite');const invite=await a.inputValue('#link');await a.click('#close').catch(()=>a.keyboard.press('Escape'));
  await a.keyboard.press('Escape');
  const b=await ctx.newPage();b.on('pageerror',e=>errors.push(e.message));
- await b.goto(invite);await b.waitForSelector('#start:not([hidden])');
+ await b.goto(invite);await b.waitForSelector('#handoff:not([hidden])');
+ assert.match(await b.textContent('#handoff'),/Abrir no Lume/);await b.click('#inBrowser');await b.waitForSelector('#start:not([hidden])');
  await b.fill('#name','Bia');await b.click('#action');
  await a.waitForSelector('#queue .request');await a.click('#queue .request button.primary');
  await b.waitForSelector('#room:not([hidden])');

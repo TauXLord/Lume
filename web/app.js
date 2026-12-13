@@ -24,7 +24,7 @@ const opt=(id,v,label)=>{const o=el('option','',label);o.value=v;$(id).append(o)
 const username=s=>s.toLowerCase().normalize('NFD').replace(/[^a-z0-9._-]/g,'').slice(0,22);
 function report(e){warning('capture');return e.name==='NotAllowedError'?'Seleção cancelada ou sem permissão no sistema.':e.message||'Não foi possível iniciar a captura.'}
 function status(title,reason,pin=''){
- show('lobby');show('room',false);show('start',false);show('status');txt('headline',title);txt('reason',reason);
+ show('lobby');show('room',false);show('start',false);show('handoff',false);show('status');txt('headline',title);txt('reason',reason);
  show('pin',!!pin);show('cancel',!!pin);txt('pin',pin);show('restart',closed&&!!(native?.canRestart||window.mobileLume));
 }
 function error(msg){
@@ -340,13 +340,14 @@ async function optionsAudio(){
  show('apps',['mix','exclude','omit'].includes(mode));show('audioDevice',mode==='device');
  txt('soundInfo',{
   none:'O microfone continua independente da tela.',
-  system:'Pode incluir as vozes da chamada. Se o sistema não oferecer áudio, a tela será enviada sem som.',
+  system:'Inclui tudo o que toca no computador, como o Discord e outras chamadas, e pode causar eco. Prefira o som da janela escolhida.',
   tab:'Escolha uma aba e habilite o áudio no seletor. O Lume recusa outra superfície neste modo.',
   window:'Selecione uma janela e escolha o áudio da janela no seletor. Depende do sistema e do navegador.',
   device:'Escolha uma entrada virtual que receba apenas o aplicativo desejado. Não selecione o microfone da chamada.',
   mix:'Marque apenas os aplicativos que deseja enviar. Os demais ficam fora da mistura, inclusive aplicativos que abrirem depois.',
   omit:'Marque as fontes que devem ficar de fora. Só as fontes atuais desmarcadas serão enviadas. Discord e o navegador da chamada começam marcados. Novas fontes não entram sozinhas.',
-  exclude:'O Windows permite excluir uma árvore de processos. Para evitar vários aplicativos, use a seleção de fontes.'
+  exclude:'O Windows permite excluir uma árvore de processos. Para evitar vários aplicativos, use a seleção de fontes.',
+  app:'Escolha a janela do jogo, do vídeo ou da música no seletor. Só o som desse programa vai junto: o Discord e a chamada ficam de fora.'
  }[mode]);txt('pickError','');
  try{
   if(mode==='device'){
@@ -378,8 +379,10 @@ function selectSource(){
  if(!navigator.mediaDevices?.getDisplayMedia)return toast('Este dispositivo não oferece captura de tela.');
  sourceVersion++;$('go').disabled=false;
  $('audioMode').replaceChildren();
+ const byWindow=!!native?.processAudio&&native.shell==='window'&&platform==='win32';
+ if(byWindow)opt('audioMode','app','Som da janela escolhida (recomendado)');
  opt('audioMode','none','Sem áudio');
- opt('audioMode','system',nativeSystem()&&platform==='win32'?'Áudio do sistema sem a chamada':'Áudio do sistema');
+ opt('audioMode','system',nativeSystem()&&platform==='win32'?'Todo o som do PC, menos o Lume (inclui Discord: pode dar eco)':'Áudio do sistema');
  if(native?.shell!=='window'){
   opt('audioMode','tab','Som de uma aba');
   if(navigator.mediaDevices.getSupportedConstraints().windowAudio)opt('audioMode','window','Som de uma janela');
@@ -417,8 +420,22 @@ $('go').onclick=async()=>{
   screen=result;old?.close();if(!old){send({t:'share',on:true});cue('shareOn')};update();redraw();
  }catch(e){if(generation===epoch&&!closed)toast(report(e))}finally{choosing=false;captureRequest=null;controls()}
 };
+// Inside the Lume window the page behaves like an app: no browser menu, zoom,
+// reload, print, find or history shortcuts.
+function appScreen(){
+ document.documentElement.classList.add('app');
+ const editable=t=>t instanceof Element&&!!t.closest('input,textarea,#messages,#link');
+ addEventListener('contextmenu',e=>{if(!editable(e.target))e.preventDefault()});
+ addEventListener('wheel',e=>{if(e.ctrlKey)e.preventDefault()},{passive:false});
+ addEventListener('dragstart',e=>{if(!editable(e.target))e.preventDefault()});
+ addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase(),mod=e.ctrlKey||e.metaKey;
+  if(['f5','f3','f7','browserback','browserforward','browserrefresh'].includes(k)||(e.altKey&&['arrowleft','arrowright','home'].includes(k))||(mod&&['r','p','f','g','u','s','o','n','t','w','j','h','d','l','+','=','-','0'].includes(k)))e.preventDefault();
+ },true);
+}
 async function init(){
  native=window.lume=await bridge(localKey).catch(()=>null);platform=native?.platform;
+ if(native?.shell==='window'||window.mobileLume)appScreen();
  loadMedia();
  await load();updates();setupAdmin(send);await identity(localKey,()=>!!ws&&ws.readyState<2);effects(()=>!!screen?.audio||choosing&&!screen);diagnostics(()=>mesh);$('name').value=prefs.name;
  if(!window.isSecureContext||!window.RTCPeerConnection)return status('WebRTC indisponível','Abra o aplicativo ou use um navegador compatível com WebRTC.');
@@ -444,8 +461,17 @@ async function init(){
  }
  changeRole(!!localKey);show('start');
  if(invited){
-  show('openApp');show('install');$('openApp').href='lume://join/'+encodeURIComponent(location.origin+'/#i='+invited);
-  fetch('/summary').then(r=>r.json()).then(s=>{if(s){txt('title',s.name||'Sala privada');txt('intro',s.count+' de '+s.limit+' pessoas · '+(s.locked?'Sala trancada':s.mode==='approval'?'Entrada com aprovação':'Confirme para entrar'))}}).catch(()=>{});
+  fetch('/summary').then(r=>r.json()).then(s=>{if(s){txt('title',s.name||'Sala privada');txt('intro',s.count+' de '+s.limit+' pessoas · '+(s.locked?'Sala trancada':s.mode==='approval'?'Entrada com aprovação':'Confirme para entrar'));txt('handoffTitle',(s.name||'Sala privada')+' · abrindo o Lume…')}}).catch(()=>{});
+  // In a web browser the invitation hands over to the installed app. The
+  // browser room stays available for people who cannot install it.
+  if(!native&&!window.mobileLume){
+   const app='lume://join/'+encodeURIComponent(location.origin+'/#i='+invited);
+   show('start',false);show('handoff');
+   $('openApp').onclick=()=>{location.href=app};
+   $('install').onclick=()=>window.open('https://github.com/TauXLord/Lume/releases','_blank','noopener,noreferrer');
+   $('inBrowser').onclick=()=>{show('handoff',false);show('start')};
+   setTimeout(()=>{if(!document.hidden)location.href=app},400);
+  }
  }
  if(native?.onJoin){
   const receive=url=>{

@@ -46,23 +46,26 @@ export async function microphone(ended,speaking,signal){
  return {track:dest.stream.getAudioTracks()[0],close};
  }catch(err){close();throw err}
 }
-export async function mix(ids,mode,lost){
+export async function mix(ids,mode,lost,window){
  const ctx=new AudioContext({sampleRate:48000,latencyHint:'interactive'});
  const group=crypto.randomUUID();let dest;
- function close(){window.lume.pcm(group,null);window.lume.stopMix(group).catch(()=>{});if(dest)stop(dest.stream);ctx.close().catch(()=>{})}
+ function close(){globalThis.lume.pcm(group,null);globalThis.lume.stopMix(group).catch(()=>{});if(dest)stop(dest.stream);ctx.close().catch(()=>{})}
  try{
  await ctx.audioWorklet.addModule('/pcm.js');await ctx.resume();
  dest=ctx.createMediaStreamDestination();
  const nodes=new Map();
- for(const id of ids){
+ const add=id=>{
  const node=new AudioWorkletNode(ctx,'lume-pcm',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2]});
- node.connect(dest);nodes.set(id,node);
- }
- window.lume.pcm(group,(id,buf)=>{
+ node.connect(dest);nodes.set(id,node);return node;
+ };
+ for(const id of ids)add(id);
+ // A window's sound comes from one process the core finds; its id is not known here.
+ const single=mode==='window';
+ globalThis.lume.pcm(group,(id,buf)=>{
  if(!buf){lost();return}
- nodes.get(id)?.port.postMessage(new Float32Array(buf,8),[buf]);
+ (nodes.get(id)||(single&&nodes.size===1?nodes.values().next().value:null))?.port.postMessage(new Float32Array(buf,8),[buf]);
  });
- await window.lume.audio(ids,mode,group);
+ await globalThis.lume.audio(ids,mode,group,window);
  return {track:dest.stream.getAudioTracks()[0],close};
  }catch(err){close();throw err}
 }

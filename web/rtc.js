@@ -1,6 +1,14 @@
 import {target,adapt,snapshot} from './adaptive.js';
 import {prefs} from './settings.js';
 import {volume} from './audio.js';
+// Hardware encoders are common for H.264 (Windows, macOS, Android). Put it
+// first so 1080p60 and above do not depend on a software encoder.
+function preferHardware(pc){
+ const caps=globalThis.RTCRtpReceiver?.getCapabilities?.('video');if(!caps)return;
+ const h264=caps.codecs.filter(c=>/\/h264$/i.test(c.mimeType));if(!h264.length)return;
+ const order=[...h264,...caps.codecs.filter(c=>!h264.includes(c))];
+ for(const t of pc.getTransceivers())if(t.receiver.track.kind==='video'&&t.setCodecPreferences)try{t.setCodecPreferences(order)}catch{}
+}
 export class Mesh {
  constructor(id,ice,send,redraw,warn,blocked){
   Object.assign(this,{id,ice,send,redraw,warn,blocked});
@@ -40,6 +48,7 @@ export class Mesh {
   };
   if(this.id<id){
    for(const kind of ['video','audio','audio','video'])pc.addTransceiver(kind,{direction:'sendrecv'});
+   preferHardware(pc);
    this.run(p,async()=>{
     await pc.setLocalDescription(await pc.createOffer());
     p.signal({description:pc.localDescription.toJSON()});
@@ -69,7 +78,7 @@ export class Mesh {
     const tr=pc.getTransceivers();
     if(!['video,audio,audio','video,audio,audio,video'].includes(tr.map(x=>x.receiver.track.kind).join()))throw Error('Mídia incompatível');
     if(id<this.id){
-     tr.forEach(t=>t.direction='sendrecv');
+     tr.forEach(t=>t.direction='sendrecv');preferHardware(pc);
      await pc.setLocalDescription(await pc.createAnswer());
      p.signal({description:pc.localDescription.toJSON()});
     }
@@ -93,9 +102,15 @@ export class Mesh {
     if(!params.encodings?.length)continue;
     const h=track.getSettings?.().height||prefs.height;
     const enc={maxBitrate:goal.rate,maxFramerate:goal.fps,scaleResolutionDownBy:Math.max(1,h/goal.height)};
-    const key=JSON.stringify(enc);if(p.last===key)continue;
-    Object.assign(params.encodings[0],enc);
-    try{await sender.setParameters(params);p.last=key}
+    // Screen content defaults to keeping the resolution, which drops a game to a
+    // few frames per second when the upload or the encoder is short.
+    const degradation=goal.fps>=24?'maintain-framerate':'balanced';
+    const key=JSON.stringify(enc)+degradation;if(p.last===key)continue;
+    Object.assign(params.encodings[0],enc);params.degradationPreference=degradation;
+    try{
+     try{await sender.setParameters(params)}
+     catch{const again=sender.getParameters();Object.assign(again.encodings[0],enc);await sender.setParameters(again)}
+     p.last=key}
     catch{
      if(level===1){await sender.replaceTrack(null);this.warn('Prévia indisponível para este par. Use o destaque.')}
      else if(!p.alerted){p.alerted=true;this.warn('O mecanismo WebRTC está controlando a qualidade.')}

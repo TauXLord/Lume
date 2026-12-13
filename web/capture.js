@@ -1,8 +1,10 @@
 import {prefs} from './settings.js';
 import {mix,stop} from './audio.js';
 export async function sizing(video){
- const h=prefs.height;
- await video.applyConstraints({...(h?{height:{max:h}}:{}),frameRate:{max:prefs.fps,ideal:prefs.fps}});
+ const h=prefs.height,fps=Number(prefs.fps)||30;
+ // Games and videos: under load the encoder lowers the resolution, not the frame rate.
+ try{video.contentHint=fps>=24?'motion':'detail'}catch{}
+ await video.applyConstraints({...(h?{height:{max:h}}:{}),frameRate:{max:fps,ideal:fps}});
 }
 export async function capture({mode,ids,device,surface},ended,warn,signal,changed){
  let screen,extra,processing,cancelled=false;
@@ -42,6 +44,12 @@ export async function capture({mode,ids,device,surface},ended,warn,signal,change
   }
   if(mode==='mix'||mode==='exclude'){
    processing=await mix(ids,mode,()=>{warn('O fluxo de áudio foi interrompido.');lost()});
+   check(null,processing);audio=processing.track;
+  }
+  if(mode==='app'){
+   // The sound of the program that owns the chosen window, found by the core.
+   if(actual==='monitor')throw Error('Para enviar o som de um programa, escolha uma janela, não a tela inteira. Para a tela inteira use "Todo o som do PC".');
+   processing=await mix([0],'window',()=>{warn('O programa da janela parou de enviar som.');changed?.()},track.label);
    check(null,processing);audio=processing.track;
   }
  }

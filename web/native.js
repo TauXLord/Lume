@@ -37,7 +37,7 @@ export function connect(key){
     platform:m.platform,shell:m.shell,version:m.version,processAudio:!!m.processAudio,canRestart:!!m.restart,prefs:!!m.prefs,
     load:()=>call('load'),save:obj=>call('save',obj),interfaces:()=>call('interfaces'),
     sessions:()=>call('sessions'),stop:()=>call('stop'),
-    async audio(ids,mode,group){const n=await call('audio',{ids,mode});groups.set(n,group)},
+    async audio(ids,mode,group,window){const n=await call('audio',window?{ids,mode,window}:{ids,mode});groups.set(n,group)},
     async stopMix(group){
      for(const [n,g] of groups)if(g===group){groups.delete(n);await call('stopMix',{group:n})}
     },
