@@ -46,9 +46,12 @@ async function trustedManifest(raw, sig, proof, tag, target, cache) {
   const doc = JSON.parse(raw);
   const bundle = JSON.parse(proof);
   // Reject other payload types. DSSE can carry its own unrelated signed payload.
+  const material = bundle.verificationMaterial;
+  const chain = material?.x509CertificateChain?.certificates;
+  const certificate = material?.certificate ?? (chain?.length === 1 && chain[0]);
   if (!bundle.messageSignature || bundle.dsseEnvelope ||
-      !bundle.verificationMaterial?.certificate?.rawBytes ||
-      !bundle.verificationMaterial.tlogEntries?.length ||
+      !certificate?.rawBytes || material.publicKey || (material.certificate && chain) ||
+      !material.tlogEntries?.length ||
       typeof doc.publicKey !== 'string' || !doc.publicKey.startsWith('-----BEGIN PUBLIC KEY-----'))
     throw Error('Comprovante de assinatura incompleto.');
   const options = policy(tag, doc.ref, doc.commit);

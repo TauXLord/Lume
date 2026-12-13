@@ -35,7 +35,7 @@ xdpyinfo > "$dir/geometry"
 grep -q '1920x1080 pixels' "$dir/geometry"
 test "$(pactl get-default-sink)" = qa
 mkdir -p "$dir/test/runtime/bin"
-cp "$src"/desktop/{main.cjs,preload.cjs,package.json,streams.cjs,updater.cjs,icon.png} "$dir/test/"
+cp "$src"/desktop/{main.cjs,preload.cjs,package.json,streams.cjs,updater.cjs,signature.cjs,icon.png} "$dir/test/"
 mkdir -p "$dir/test/node_modules"
 cp -R "$src/desktop/node_modules/semver" "$dir/test/node_modules/"
 cp "$src/tests/screen-x11.cjs" "$dir/test/"

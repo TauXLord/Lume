@@ -90,6 +90,7 @@ jobs:
           merge-multiple: true
           path: dist
       - run: node scripts/manifest.cjs dist
+      - run: node tests/signed-upgrade.cjs dist
       - uses: actions/upload-artifact@v4
         with:
           name: assinatura

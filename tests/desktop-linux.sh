@@ -7,7 +7,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 dir="$(mktemp -d)"
 trap 'rm -rf "$dir"' EXIT
 mkdir -p "$dir/test/runtime/bin" "$dir/profile"
-cp "$root"/desktop/{main.cjs,preload.cjs,streams.cjs,updater.cjs,package.json,icon.png} "$dir/test/"
+cp "$root"/desktop/{main.cjs,preload.cjs,streams.cjs,updater.cjs,signature.cjs,package.json,icon.png} "$dir/test/"
 mkdir -p "$dir/test/node_modules"
 cp -R "$root/desktop/node_modules/semver" "$dir/test/node_modules/"
 cp "$root/tests/desktop-check.cjs" "$dir/test/"
