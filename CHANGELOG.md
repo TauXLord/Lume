@@ -1,5 +1,14 @@
 # Histórico do Lume
 
+## 2.0.0-beta.8
+
+- Transmissão de tela fluida: o Lume pede ao codificador que mantenha os quadros por segundo escolhidos e reduza a resolução quando faltar internet ou processamento, em vez de cair para poucos quadros. Usa H.264 por hardware quando disponível e não é mais desacelerado pelo sistema quando a janela fica atrás do jogo (Windows e macOS).
+- Som da janela escolhida (recomendado): no Windows e no macOS o núcleo Rust descobre o programa dono da janela compartilhada e envia só o som dele. O Discord e a chamada ficam de fora.
+- Windows 10 (versão 2004 em diante) passa a ter som por aplicativo. As fontes aparecem com o título da janela, e o som do sistema avisa que inclui o Discord.
+- macOS ganha som de aplicativos e do sistema sem o Lume, capturado em Rust com o ScreenCaptureKit.
+- Convite aberto no navegador chama o aplicativo Lume; entrar pelo navegador continua possível como alternativa.
+- Janela do app sem recursos de navegador do WebView2: menus, atalhos, zoom, preenchimento automático e visualizador de imagens desligados.
+
 ## 2.0.0-beta.7
 
 - Túnel da internet mais robusto: encerra componentes de conexão que ficaram abertos por um Lume fechado à força, tenta de novo por HTTP/2 quando a primeira tentativa falha e explica o motivo (limite de tentativas da Cloudflare ou falta de acesso ao serviço).

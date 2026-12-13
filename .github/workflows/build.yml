@@ -1,5 +1,5 @@
 # Tests every push and builds the installers and the mobile apps. A tag such
-# as v2.0.0-beta.7 also creates a draft pre-release with the installers, their
+# as v2.0.0-beta.8 also creates a draft pre-release with the installers, their
 # SHA-256 and latest.json for the in-app updater. Publishing the draft is a
 # manual step: drafts never reach the updater.
 name: Lume

@@ -371,7 +371,7 @@ async function optionsAudio(){
 $('audioMode').onchange=optionsAudio;
 // System sound from the Rust core. On Windows only inside the app window, where
 // the app can exclude its own process tree and so the voices of the call.
-function nativeSystem(){return !!native?.processAudio&&(platform==='linux'||platform==='win32'&&native.shell==='window')}
+function nativeSystem(){return !!native?.processAudio&&(platform==='linux'||(platform==='win32'||platform==='darwin')&&native.shell==='window')}
 $('share').onclick=()=>screen?endCapture():selectSource();
 $('swap').onclick=()=>selectSource();
 function selectSource(){
@@ -379,10 +379,10 @@ function selectSource(){
  if(!navigator.mediaDevices?.getDisplayMedia)return toast('Este dispositivo não oferece captura de tela.');
  sourceVersion++;$('go').disabled=false;
  $('audioMode').replaceChildren();
- const byWindow=!!native?.processAudio&&native.shell==='window'&&platform==='win32';
+ const byWindow=!!native?.processAudio&&native.shell==='window'&&(platform==='win32'||platform==='darwin');
  if(byWindow)opt('audioMode','app','Som da janela escolhida (recomendado)');
  opt('audioMode','none','Sem áudio');
- opt('audioMode','system',nativeSystem()&&platform==='win32'?'Todo o som do PC, menos o Lume (inclui Discord: pode dar eco)':'Áudio do sistema');
+ opt('audioMode','system',nativeSystem()&&platform!=='linux'?'Todo o som do computador, menos o Lume (inclui Discord: pode dar eco)':'Áudio do sistema');
  if(native?.shell!=='window'){
   opt('audioMode','tab','Som de uma aba');
   if(navigator.mediaDevices.getSupportedConstraints().windowAudio)opt('audioMode','window','Som de uma janela');
@@ -409,7 +409,7 @@ $('go').onclick=async()=>{
  try{
   // With the native core, system sound comes from Rust: on Windows without the
   // call itself, on Linux from the monitor of the default output.
-  const pick=mode==='system'&&nativeSystem()?(platform==='linux'?{mode:'mix',ids:[-2]}:{mode:'exclude',ids:[-1]}):{mode,ids};
+  const pick=mode==='system'&&nativeSystem()?(platform==='win32'?{mode:'exclude',ids:[-1]}:{mode:'mix',ids:[-2]}):{mode,ids};
   let result;result=await capture({...pick,device,surface:mode==='tab'?'browser':'window'},()=>{if(screen===result)endCapture()},toast,captureRequest.signal,controls);
   if(closed||generation!==epoch){result.close();return}
   // Swapping keeps the call: the new tracks replace the old ones in place.

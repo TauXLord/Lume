@@ -486,7 +486,7 @@ async fn audio(bridge: &Bridge, conn: &mut Conn, out: &capture::Out, args: &Valu
         "exclude" if cfg!(windows) && ids.len() == 1 => true,
         _ => return Err("Modo de áudio indisponível.".into()),
     };
-    let sources: Vec<Source> = if cfg!(target_os = "linux") && ids == [-2] {
+    let sources: Vec<Source> = if cfg!(any(target_os = "linux", target_os = "macos")) && ids == [-2] {
         vec![capture::whole().await.map_err(|e| e.to_string())?]
     } else {
         // Confirm each choice against the system right now: same id, same label.

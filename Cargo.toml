@@ -4,7 +4,7 @@ resolver = "3"
 
 [package]
 name = "lume"
-version = "2.0.0-beta.7"
+version = "2.0.0-beta.8"
 edition = "2024"
 rust-version = "1.88"
 description = "Lume • Tela e voz entre amigos"
@@ -35,6 +35,9 @@ if-addrs = "0.16"
 argon2 = "0.5"
 rusqlite = { version = "0.37", features = ["bundled", "backup"] }
 ring = "0.17"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+screencapturekit = "12"
 
 [target.'cfg(windows)'.dependencies]
 wasapi = "0.28"

@@ -48,7 +48,7 @@ export async function capture({mode,ids,device,surface},ended,warn,signal,change
   }
   if(mode==='app'){
    // The sound of the program that owns the chosen window, found by the core.
-   if(actual==='monitor')throw Error('Para enviar o som de um programa, escolha uma janela, não a tela inteira. Para a tela inteira use "Todo o som do PC".');
+   if(actual==='monitor')throw Error('Para enviar o som de um programa, escolha uma janela, não a tela inteira. Para a tela inteira use "Todo o som do computador".');
    processing=await mix([0],'window',()=>{warn('O programa da janela parou de enviar som.');changed?.()},track.label);
    check(null,processing);audio=processing.track;
   }

@@ -26,15 +26,15 @@ impl Source {
 
 /// A running capture. Dropping it stops the capture.
 pub struct Job(#[allow(dead_code)] Stop);
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 type Stop = tokio::task::AbortHandle;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 type Stop = std::sync::Arc<std::sync::atomic::AtomicBool>;
 impl Drop for Job {
     fn drop(&mut self) {
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "macos")))]
         self.0.abort();
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         self.0.store(true, std::sync::atomic::Ordering::SeqCst);
     }
 }
@@ -203,7 +203,213 @@ mod imp {
     }
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+// macOS: ScreenCaptureKit captures the sound of chosen applications, or of
+// everything except Lume. The Screen Recording permission covers it.
+#[cfg(target_os = "macos")]
+mod imp {
+    use super::*;
+    use screencapturekit::prelude::*;
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    };
+    use std::time::Duration;
+
+    pub fn supported() -> bool {
+        true
+    }
+    fn content() -> io::Result<SCShareableContent> {
+        SCShareableContent::get().map_err(|e| io::Error::other(e.to_string()))
+    }
+    fn own() -> i32 {
+        std::process::id() as i32
+    }
+    pub async fn sessions(_: &str) -> io::Result<Vec<Source>> {
+        tokio::task::spawn_blocking(|| {
+            let content = content()?;
+            let windows = content.windows();
+            let mut list: Vec<Source> = content
+                .applications()
+                .iter()
+                .filter(|a| a.process_id() != own() && a.process_id() > 0)
+                // Only programs with a window on screen: the rest are services.
+                .filter(|a| {
+                    windows.iter().any(|w| {
+                        w.is_on_screen()
+                            && w.owning_application().is_some_and(|o| o.process_id() == a.process_id())
+                    })
+                })
+                .map(|a| Source {
+                    id: a.process_id().into(),
+                    label: a.application_name(),
+                })
+                .filter(|s| !s.label.is_empty() && !s.label.to_lowercase().contains("lume"))
+                .collect();
+            list.sort_by_cached_key(|s| s.label.to_lowercase());
+            list.dedup_by_key(|s| s.id);
+            Ok(list)
+        })
+        .await
+        .map_err(io::Error::other)?
+    }
+    /// Everything that plays on the Mac except Lume.
+    pub async fn whole() -> io::Result<Source> {
+        Ok(Source {
+            id: -2,
+            label: String::new(),
+        })
+    }
+    /// The program behind the window picked in the capture dialog, found by
+    /// its title.
+    pub async fn window(label: &str) -> io::Result<Source> {
+        let label = label.trim().to_string();
+        tokio::task::spawn_blocking(move || {
+            let content = content()?;
+            let windows = content.windows();
+            let titled = |exact: bool| {
+                windows.iter().find(|w| {
+                    w.title().is_some_and(|t| {
+                        !t.is_empty() && if exact { t == label } else { label.contains(&t) || t.contains(&label) }
+                    }) && w.owning_application().is_some()
+                })
+            };
+            let app = titled(true)
+                .or_else(|| titled(false))
+                .and_then(|w| w.owning_application())
+                .ok_or_else(|| io::Error::other("Janela não encontrada."))?;
+            if app.process_id() == own() {
+                return Err(io::Error::other("Escolha uma janela que não seja o Lume."));
+            }
+            Ok(Source {
+                id: app.process_id().into(),
+                label: app.application_name(),
+            })
+        })
+        .await
+        .map_err(io::Error::other)?
+    }
+
+    struct Sound {
+        group: u32,
+        id: i64,
+        out: Out,
+        pending: Mutex<Vec<u8>>,
+    }
+    impl SCStreamOutputTrait for Sound {
+        fn did_output_sample_buffer(&self, sample: CMSampleBuffer, of_type: SCStreamOutputType) {
+            if !matches!(of_type, SCStreamOutputType::Audio) {
+                return;
+            }
+            let Ok(list) = sample.audio_buffer_list() else {
+                return;
+            };
+            // Usually one buffer per channel (planar f32); also accept one
+            // interleaved stereo buffer.
+            let mut pcm = Vec::new();
+            match (list.get(0), list.get(1)) {
+                (Some(l), Some(r)) => {
+                    for (a, b) in l.data().chunks_exact(4).zip(r.data().chunks_exact(4)) {
+                        pcm.extend_from_slice(a);
+                        pcm.extend_from_slice(b);
+                    }
+                }
+                (Some(b), None) if b.number_channels == 2 => pcm.extend_from_slice(b.data()),
+                (Some(b), None) => {
+                    for a in b.data().chunks_exact(4) {
+                        pcm.extend_from_slice(a);
+                        pcm.extend_from_slice(a);
+                    }
+                }
+                _ => return,
+            }
+            let mut pending = self.pending.lock().unwrap();
+            pending.extend_from_slice(&pcm);
+            while pending.len() >= FRAME {
+                deliver(&self.out, self.group, self.id, &pending[..FRAME]);
+                pending.drain(..FRAME);
+            }
+            if pending.len() > FRAME * 8 {
+                pending.clear();
+            }
+        }
+    }
+
+    fn run(src: Source, exclude: bool, group: u32, out: Out, stop: &AtomicBool) -> io::Result<()> {
+        let err = |e: SCError| io::Error::other(e.to_string());
+        let content = content()?;
+        let display = content
+            .displays()
+            .into_iter()
+            .next()
+            .ok_or_else(|| io::Error::other("Nenhuma tela."))?;
+        let apps = content.applications();
+        let me = apps.iter().find(|a| a.process_id() == own());
+        let filter = if src.id >= 0 && !exclude {
+            let app = apps
+                .iter()
+                .find(|a| i64::from(a.process_id()) == src.id)
+                .ok_or_else(|| io::Error::other("O aplicativo de áudio foi fechado."))?;
+            SCContentFilter::create()
+                .with_display(&display)
+                .with_including_applications(&[app], &[])
+                .build()
+        } else {
+            SCContentFilter::create()
+                .with_display(&display)
+                .with_excluding_applications(&me.into_iter().collect::<Vec<_>>(), &[])
+                .build()
+        }
+        .map_err(err)?;
+        // Video is required by the API; keep it tiny and rare.
+        let config = SCStreamConfiguration::new()
+            .with_width(2)
+            .with_height(2)
+            .with_minimum_frame_interval(&CMTime::new(1, 1))
+            .with_captures_audio(true)
+            .with_excludes_current_process_audio(true)
+            .with_sample_rate(48000)
+            .with_channel_count(2);
+        let failed = Arc::new(AtomicBool::new(false));
+        let flag = failed.clone();
+        let mut stream = SCStream::new_with_delegate(
+            &filter,
+            &config,
+            ErrorHandler::new(move |_| flag.store(true, Ordering::SeqCst)),
+        )
+        .map_err(err)?;
+        stream
+            .add_output_handler(
+                Sound {
+                    group,
+                    id: src.id,
+                    out,
+                    pending: Mutex::new(Vec::with_capacity(FRAME * 4)),
+                },
+                SCStreamOutputType::Audio,
+            )
+            .map_err(err)?;
+        stream.start_capture().map_err(err)?;
+        while !stop.load(Ordering::SeqCst) && !failed.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let _ = stream.stop_capture();
+        Ok(())
+    }
+
+    pub fn open(src: &Source, exclude: bool, group: u32, out: Out) -> Job {
+        let stop = Arc::new(AtomicBool::new(false));
+        let flag = stop.clone();
+        let src = src.clone();
+        std::thread::spawn(move || {
+            let id = src.id;
+            let _ = run(src, exclude, group, out.clone(), &flag);
+            let _ = out.blocking_send(ended(group, id));
+        });
+        Job(stop)
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 mod imp {
     use super::*;
     pub fn supported() -> bool {

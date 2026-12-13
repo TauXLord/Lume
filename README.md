@@ -1,4 +1,4 @@
-# Lume 2.0 beta 7
+# Lume 2.0 beta 8
 
 Salas privadas com voz, compartilhamento de tela, câmera e chat. A beta 6 junta as novidades das betas 4 e 5 (contas permanentes, administração da sala, convites `lume://`, câmera, sons, painel técnico, atualização automática e app de celular) com a troca do Electron pelo **Tauri 2**. Tudo o que não precisa de um navegador roda em **Rust**: o servidor da sala, as contas e permissões, a rede local com certificado fixado, o túnel, a captura do som de aplicativos, o atualizador, o cofre do login, as preferências e a detecção de voz (em WebAssembly). O núcleo hospeda uma sala por processo. O convidado também pode usar o link de internet no navegador. Os participantes devem usar a mesma geração do protocolo. O cliente 1.0 não negocia as novas assinaturas de vídeo.
 
@@ -20,7 +20,7 @@ Os instaladores são gerados pelo GitHub Actions a cada envio ao repositório. A
 - **Debian 13, Ubuntu 24.04 ou compatível, x86-64**. Requer glibc 2.39 ou superior, sessão gráfica e um navegador com WebRTC. Na pasta do instalador, use o comando abaixo. Para remover use `sudo apt remove lume`. Para o som de aplicativos, o pacote recomenda pulseaudio-utils, que funciona com PulseAudio ou com pipewire-pulse.
 
 ```sh
-sudo apt install ./Lume_2.0.0-beta.7_amd64.deb
+sudo apt install ./Lume_2.0.0-beta.8_amd64.deb
 ```
 
 Os arquivos Lume-2b2-Relatorio.html e SHA256SUMS.txt descrevem os pacotes da beta 2 com Electron.

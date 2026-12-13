@@ -1,1 +1,1 @@
-{"name":"lume","productName":"Lume","version":"2.0.0-beta.7","private":true,"description":"Lume • Tela e voz entre amigos","devDependencies":{"@tauri-apps/cli":"2.13.1"},"scripts":{"tauri":"tauri","dev":"tauri dev","build":"tauri build"}}
+{"name":"lume","productName":"Lume","version":"2.0.0-beta.8","private":true,"description":"Lume • Tela e voz entre amigos","devDependencies":{"@tauri-apps/cli":"2.13.1"},"scripts":{"tauri":"tauri","dev":"tauri dev","build":"tauri build"}}
