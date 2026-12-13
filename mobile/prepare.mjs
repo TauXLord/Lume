@@ -96,7 +96,7 @@ await edit(xml, 'android:allowBackup="true"', 'android:allowBackup="false"');
 await edit(
   'android/app/build.gradle',
   /versionCode 1\s+versionName "1.0"/,
-  'versionCode 200006\n        versionName "2.0.0-beta.6"',
+  'versionCode 200007\n        versionName "2.0.0-beta.7"',
 );
 await edit(
   'ios/App/App.xcodeproj/project.pbxproj',
@@ -106,7 +106,7 @@ await edit(
 await edit(
   'ios/App/App.xcodeproj/project.pbxproj',
   /CURRENT_PROJECT_VERSION = 1;/g,
-  'CURRENT_PROJECT_VERSION = 6;',
+  'CURRENT_PROJECT_VERSION = 7;',
 );
 await edit(xml,'<manifest xmlns:android=', '<manifest xmlns:tools="http://schemas.android.com/tools" xmlns:android=');
 await insert(xml,'</manifest>','android.permission.SCHEDULE_EXACT_ALARM','    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove"/>');
