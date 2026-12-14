@@ -131,7 +131,18 @@ mod imp {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(all(target_os = "macos", lume_macos_audio))]
+mod imp {
+    unsafe extern "C" {
+        fn lume_macos_priority(on: bool);
+    }
+    pub fn set(on: bool) {
+        // SAFETY: the bridge serializes begin/end and retains the activity.
+        unsafe { lume_macos_priority(on) };
+    }
+}
+
+#[cfg(not(any(windows, all(target_os = "macos", lume_macos_audio))))]
 mod imp {
     pub fn set(_: bool) {}
 }

@@ -2,6 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>O Lume captura o som dos aplicativos que você escolher na transmissão.</string>
+  <key>NSScreenCaptureUsageDescription</key>
+  <string>O Lume envia a janela ou tela que você selecionar para a sala.</string>
+  <key>CFBundleIconName</key>
+  <string>Lume</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>O Lume usa o microfone somente quando você liga a voz na sala.</string>
   <key>NSCameraUsageDescription</key>

@@ -221,6 +221,39 @@ mod imp {
     fn content() -> io::Result<SCShareableContent> {
         SCShareableContent::get().map_err(|e| io::Error::other(e.to_string()))
     }
+    #[cfg(lume_macos_audio)]
+    fn tap(src: &Source, group: u32, out: &Out, stop: &AtomicBool) -> bool {
+        use std::ffi::c_void;
+        struct Stream<'a> {
+            group: u32,
+            id: i64,
+            out: &'a Out,
+            stop: &'a AtomicBool,
+        }
+        unsafe extern "C" {
+            fn lume_macos_capture(
+                pid: u32,
+                packet: extern "C" fn(*mut c_void, *const u8, usize) -> bool,
+                context: *mut c_void,
+            ) -> i32;
+        }
+        extern "C" fn packet(ctx: *mut c_void, data: *const u8, len: usize) -> bool {
+            // SAFETY: synchronous worker callback. A null packet polls cancellation.
+            let stream = unsafe { &*ctx.cast::<Stream<'_>>() };
+            if stream.stop.load(Ordering::Acquire) || stream.out.is_closed() {
+                return false;
+            }
+            if !data.is_null() && len == FRAME {
+                let bytes = unsafe { std::slice::from_raw_parts(data, FRAME) };
+                deliver(stream.out, stream.group, stream.id, bytes);
+            }
+            true
+        }
+        let mut stream = Stream { group, id: src.id, out, stop };
+        // SAFETY: the context lives for the whole blocking call, never on the IO thread.
+        unsafe { lume_macos_capture(src.id as u32, packet, std::ptr::from_mut(&mut stream).cast()) == 0 }
+    }
+
     fn own() -> i32 {
         std::process::id() as i32
     }
@@ -402,7 +435,15 @@ mod imp {
         let src = src.clone();
         std::thread::spawn(move || {
             let id = src.id;
-            let _ = run(src, exclude, group, out.clone(), &flag);
+            // Only tap explicitly selected processes. Full desktop stays on
+            // ScreenCaptureKit with the current application's audio excluded.
+            #[cfg(lume_macos_audio)]
+            let handled = id > 0 && !exclude && tap(&src, group, &out, &flag);
+            #[cfg(not(lume_macos_audio))]
+            let handled = false;
+            if !handled && !flag.load(Ordering::Acquire) {
+                let _ = run(src, exclude, group, out.clone(), &flag);
+            }
             let _ = out.blocking_send(ended(group, id));
         });
         Job(stop)

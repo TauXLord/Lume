@@ -48,7 +48,7 @@ def main(triple):
     if kind.startswith("mac"):
         # A resource keeps Cloudflare's signature. A sidecar would be re-signed
         # with the app and no longer match the pinned hash.
-        bundle = {"resources": {f"binaries/{name}": "lume-tunnel"}}
+        bundle = {"resources": {f"binaries/{name}": "lume-tunnel", "../Assets.car": "Assets.car"}}
     else:
         bundle = {"externalBin": ["binaries/lume-tunnel"]}
     (ROOT / "desktop/tauri.helper.json").write_text(json.dumps({"bundle": bundle}, indent=2) + "\n")

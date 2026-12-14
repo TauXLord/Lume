@@ -47,6 +47,13 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal -c clippy -t wasm32-unknown-unknown
           rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: beta10-tests-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: beta10-tests-${{ hashFiles('Cargo.lock') }}-
       - name: Testes do núcleo e lint
         run: |
           cargo test --locked --workspace
@@ -81,7 +88,6 @@ jobs:
 
   bundle:
     name: Instalador ${{ matrix.name }}
-    needs: test
     strategy:
       fail-fast: false
       matrix:
@@ -122,6 +128,13 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
           rustup target add ${{ matrix.target }} wasm32-unknown-unknown
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: beta10-${{ matrix.target }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: beta10-${{ matrix.target }}-${{ hashFiles('Cargo.lock') }}-
       - name: Componente de internet (cloudflared oficial, hash conferido)
         run: python scripts/helper.py ${{ matrix.target }}
       # Packages for the updater are signed with the repository secret
@@ -134,7 +147,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         run: |
-          npm ci
+          npm ci --ignore-scripts
           extra=()
           if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
             echo "::warning::Sem TAURI_SIGNING_PRIVATE_KEY: instaladores sem pacote de atualização."
@@ -166,7 +179,6 @@ jobs:
 
   android:
     name: Android (APK de teste)
-    needs: test
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -190,7 +202,6 @@ jobs:
 
   ios:
     name: iOS (simulador)
-    needs: test
     runs-on: macos-15
     timeout-minutes: 35
     steps:
@@ -208,7 +219,7 @@ jobs:
     # A tag push, or a manual run that names the version. Publishing the draft
     # creates the tag on this commit.
     if: startsWith(github.ref, 'refs/tags/v') || inputs.release != ''
-    needs: [bundle, android]
+    needs: [test, bundle, android, ios]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

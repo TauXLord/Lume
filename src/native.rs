@@ -510,7 +510,7 @@ async fn audio(bridge: &Bridge, conn: &mut Conn, out: &capture::Out, args: &Valu
                 .playing
                 .iter()
                 .find(|p| p.id == id)
-                .and_then(|c| now.iter().find(|x| x.id == c.id))
+                .and_then(|c| now.iter().find(|x| x.id == c.id && x.label == c.label))
                 .ok_or("O aplicativo de áudio foi fechado.")?;
             picked.push(found.clone());
         }
