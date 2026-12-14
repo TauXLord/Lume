@@ -1,5 +1,5 @@
 // Native macOS Core Audio Process Tap bridge (macOS 14.2+).
-// Output is ephemeral interleaved stereo f32le, 48 kHz on stdout.
+// Output is ephemeral interleaved stereo f32le, 48 kHz via a per-stream callback.
 #import <AppKit/AppKit.h>
 #import <AudioToolbox/AudioToolbox.h>
 #import <CoreAudio/AudioHardwareTapping.h>
@@ -29,17 +29,23 @@
 
 typedef void (*lume_session_cb)(uint32_t pid, const char *label, void *ctx);
 
-static atomic_bool g_stop = false;
-static int g_signal_fd = -1;
+// The worker owns ctx until this call returns. Never install process-wide
+// signal handlers in the desktop host. Audio callbacks only touch the ring.
+typedef bool (*lume_packet)(void *ctx, const uint8_t *bytes, size_t count);
 
-static void handle_stop_signal(int sig) {
-    (void)sig;
-    atomic_store_explicit(&g_stop, true, memory_order_release);
-    int fd = g_signal_fd;
-    if (fd >= 0) {
-        char b = 1;
-        ssize_t ignored = write(fd, &b, 1);
-        (void)ignored;
+void lume_macos_priority(bool on) {
+    @autoreleasepool {
+        static id activity;
+        @synchronized (NSProcessInfo.processInfo) {
+            if (on && !activity) {
+                activity = [NSProcessInfo.processInfo beginActivityWithOptions:
+                    NSActivityUserInitiatedAllowingIdleSystemSleep | NSActivityLatencyCritical
+                    reason:@"Compartilhamento de tela do Lume"];
+            } else if (!on && activity) {
+                [NSProcessInfo.processInfo endActivity:activity];
+                activity = nil;
+            }
+        }
     }
 }
 
@@ -499,22 +505,6 @@ static OSStatus capture_io_proc(
     return noErr;
 }
 
-static bool write_all_stdout(const uint8_t *buf, size_t len) {
-    size_t sent = 0;
-    while (sent < len) {
-        ssize_t n = write(STDOUT_FILENO, buf + sent, len - sent);
-        if (n > 0) {
-            sent += (size_t)n;
-        } else if (n < 0 && errno == EINTR) {
-            if (atomic_load_explicit(&g_stop, memory_order_acquire)) return false;
-            continue;
-        } else {
-            return false;
-        }
-    }
-    return true;
-}
-
 static NSString *default_output_device_uid(void) {
     AudioObjectPropertyAddress devAddr = {
         kAudioHardwarePropertyDefaultOutputDevice,
@@ -581,14 +571,14 @@ static bool query_input_buffer_slice(
     return true;
 }
 
-int lume_macos_capture(uint32_t pid, int include_mode, char *err_buf, size_t err_cap) {
+int lume_macos_capture(uint32_t pid, lume_packet send_packet, void *ctx) {
+    const int include_mode = 1;
+    char err_buf[256];
+    const size_t err_cap = sizeof(err_buf);
     if (pid == 0) {
         set_err(err_buf, err_cap, "PID inválido");
         return -1;
     }
-
-    atomic_store_explicit(&g_stop, false, memory_order_release);
-    signal(SIGPIPE, SIG_IGN);
 
     int wakePipe[2] = { -1, -1 };
     if (pipe(wakePipe) != 0) {
@@ -597,13 +587,6 @@ int lume_macos_capture(uint32_t pid, int include_mode, char *err_buf, size_t err
     }
     fcntl(wakePipe[0], F_SETFL, O_NONBLOCK);
     fcntl(wakePipe[1], F_SETFL, O_NONBLOCK);
-
-    g_signal_fd = wakePipe[1];
-    struct sigaction sa;
-    memset(&sa, 0, sizeof(sa));
-    sa.sa_handler = handle_stop_signal;
-    sigaction(SIGTERM, &sa, NULL);
-    sigaction(SIGINT, &sa, NULL);
 
     AudioObjectID tapID = kAudioObjectUnknown;
     AudioObjectID aggID = kAudioObjectUnknown;
@@ -776,21 +759,16 @@ int lume_macos_capture(uint32_t pid, int include_mode, char *err_buf, size_t err
         started = true;
 
         uint8_t chunk[LUME_CHUNK_BYTES];
-        while (!atomic_load_explicit(&g_stop, memory_order_acquire)) {
-            struct pollfd pfds[2] = {
-                { .fd = wakePipe[0], .events = POLLIN, .revents = 0 },
-                { .fd = STDOUT_FILENO, .events = 0, .revents = 0 }
-            };
-            int pr = poll(pfds, 2, 500);
+        while (send_packet(ctx, NULL, 0)) {
+            struct pollfd fd = { .fd = wakePipe[0], .events = POLLIN };
+            int pr = poll(&fd, 1, 100);
             if (pr < 0 && errno != EINTR) break;
-            if (pr > 0 && (pfds[1].revents & (POLLHUP | POLLERR | POLLNVAL))) break;
-
-            if (pr > 0 && (pfds[0].revents & POLLIN)) {
+            if (pr > 0 && (fd.revents & POLLIN)) {
                 char drain[64];
                 while (read(wakePipe[0], drain, sizeof(drain)) > 0) {}
             }
 
-            while (!atomic_load_explicit(&g_stop, memory_order_acquire)) {
+            while (send_packet(ctx, NULL, 0)) {
                 size_t r = atomic_load_explicit(&state->read_pos, memory_order_relaxed);
                 size_t w = atomic_load_explicit(&state->write_pos, memory_order_acquire);
                 if (w - r < LUME_CHUNK_BYTES) break;
@@ -804,10 +782,7 @@ int lume_macos_capture(uint32_t pid, int include_mode, char *err_buf, size_t err
                 }
                 atomic_store_explicit(&state->read_pos, r + LUME_CHUNK_BYTES, memory_order_release);
 
-                if (!write_all_stdout(chunk, LUME_CHUNK_BYTES)) {
-                    atomic_store_explicit(&g_stop, true, memory_order_release);
-                    break;
-                }
+                if (!send_packet(ctx, chunk, LUME_CHUNK_BYTES)) break;
             }
 
             if (include_mode && pr == 0 && !any_pid_alive(watchedPids)) {
@@ -819,7 +794,7 @@ int lume_macos_capture(uint32_t pid, int include_mode, char *err_buf, size_t err
     }
 
 cleanup:
-    g_signal_fd = -1;
+
     if (started && aggID != kAudioObjectUnknown && ioProcID) {
         AudioDeviceStop(aggID, ioProcID);
     }

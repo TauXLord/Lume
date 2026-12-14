@@ -1,0 +1,4 @@
+binaries/
+tauri.helper.json
+gen/
+node_modules/

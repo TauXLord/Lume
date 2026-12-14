@@ -8,7 +8,7 @@ use std::{
 };
 use tokio::{
     net::{TcpListener, TcpStream},
-    sync::{Semaphore, mpsc},
+    sync::{Semaphore, mpsc, watch},
     time::timeout,
 };
 use tokio_rustls::{
@@ -33,7 +33,11 @@ impl Listener for Accepted {
         Ok(self.addr)
     }
 }
-pub async fn start(ip: Ipv4Addr, app: Router) -> io::Result<(String, String)> {
+pub async fn start(
+    ip: Ipv4Addr,
+    app: Router,
+    stop: watch::Receiver<u8>,
+) -> io::Result<(String, String)> {
     if !(ip.is_private() || cfg!(debug_assertions) && ip.is_loopback()) {
         return Err(io::Error::other("Selecione um IPv4 privado"));
     }
@@ -42,6 +46,9 @@ pub async fn start(ip: Ipv4Addr, app: Router) -> io::Result<(String, String)> {
     let key = rcgen::generate_simple_self_signed(vec![ip.to_string()]).map_err(io::Error::other)?;
     let cert = key.cert.der().clone();
     let pin = format!("{:x}", Sha256::digest(&cert));
+    // ring keeps the build free of C toolchains beyond a compiler. TLS 1.3 with
+    // a pinned certificate does not depend on the post-quantum key exchange.
+    #[allow(deprecated)]
     let cfg = ServerConfig::builder_with_provider(Arc::new(
         tokio_rustls::rustls::crypto::ring::default_provider(),
     ))
@@ -55,12 +62,22 @@ pub async fn start(ip: Ipv4Addr, app: Router) -> io::Result<(String, String)> {
     .map_err(io::Error::other)?;
     let accept = TlsAcceptor::from(Arc::new(cfg));
     let (tx, rx) = mpsc::channel(32);
+    let mut halt = stop.clone();
     tokio::spawn(async move {
-        let _ = axum::serve(Accepted { addr, rx }, app).await;
+        tokio::select! {
+            _ = axum::serve(Accepted { addr, rx }, app) => {},
+            _ = crate::server::halted(&mut halt) => {},
+        }
     });
+    let mut halt = stop;
     tokio::spawn(async move {
         let cap = Arc::new(Semaphore::new(24));
-        while let Ok((stream, peer)) = listener.accept().await {
+        loop {
+            let accepted = tokio::select! {
+                a = listener.accept() => a,
+                _ = crate::server::halted(&mut halt) => break,
+            };
+            let Ok((stream, peer)) = accepted else { break };
             let Ok(permit) = cap.clone().try_acquire_owned() else {
                 continue;
             };

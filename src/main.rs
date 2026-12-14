@@ -1,478 +1,61 @@
-mod lan;
-mod room;
-#[cfg(any(windows, target_os = "macos"))]
-mod system_audio;
-mod tunnel;
-
-use axum::{
-    Router,
-    extract::{
-        State,
-        ws::{Message, WebSocket, WebSocketUpgrade},
-    },
-    http::{HeaderMap, HeaderValue, StatusCode, header},
-    middleware::{self, Next},
-    response::{IntoResponse, Response},
-    routing::get,
-};
-use room::{Event, Room, clean_name, matches, secret};
-use serde::Deserialize;
-use serde_json::{Value, json};
+// Command line core. It opens the room in the default browser, or prints the
+// private address with --no-open, and exits when the room ends. The desktop
+// app embeds the same library.
 use std::{
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
-    time::{Duration, Instant},
+    sync::{Arc, Mutex},
+    time::Duration,
 };
-use tokio::{
-    net::TcpListener,
-    sync::{Notify, Semaphore, mpsc},
-    time::{interval, sleep, timeout},
-};
+use tokio::time::sleep;
 
-struct Server {
-    key: String,
-    host_origin: String,
-    guest_port: u16,
-    active: AtomicBool,
-    room: Mutex<Option<Room>>,
-    shutdown: Notify,
-    limit: usize,
-}
-#[derive(Clone)]
-struct Endpoint {
-    server: Arc<Server>,
-    admin: bool,
-    slots: Arc<Semaphore>,
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Hello {
-    name: String,
-    key: String,
-    #[serde(default)]
-    online: bool,
-    #[serde(default)]
-    lan: Option<std::net::Ipv4Addr>,
-    #[serde(default)]
-    resume: Option<String>,
-    #[serde(default)]
-    id: u32,
+struct Browser(Mutex<String>);
+impl lume::Shell for Browser {
+    fn kind(&self) -> &'static str {
+        "browser"
+    }
+    fn indicator(&self, title: &str) {
+        let mut last = self.0.lock().unwrap();
+        if *last != title {
+            title.clone_into(&mut last);
+            println!("{title}");
+        }
+    }
 }
 
-fn origin_for(e: &Endpoint) -> Option<String> {
-    if e.admin {
-        return Some(e.server.host_origin.clone());
-    }
-    e.server
-        .room
-        .lock()
-        .unwrap()
-        .as_ref()
-        .map(|r| r.origin.clone())
-}
-
-async fn guard(State(e): State<Endpoint>, req: axum::extract::Request, next: Next) -> Response {
-    let Some(origin) = origin_for(&e) else {
-        return StatusCode::NOT_FOUND.into_response();
-    };
-    let host = origin.split_once("://").unwrap().1;
-    if req
-        .headers()
-        .get(header::HOST)
-        .and_then(|x| x.to_str().ok())
-        != Some(host)
-    {
-        return StatusCode::FORBIDDEN.into_response();
-    }
-    let mut res = next.run(req).await;
-    let h = res.headers_mut();
-    for (name, value) in [
-        ("cache-control", "no-store"),
-        ("referrer-policy", "no-referrer"),
-        ("x-frame-options", "DENY"),
-        ("x-content-type-options", "nosniff"),
-        (
-            "permissions-policy",
-            "camera=(), microphone=(self), display-capture=(self), geolocation=()",
-        ),
-        ("cross-origin-resource-policy", "same-origin"),
-    ] {
-        h.insert(name, HeaderValue::from_static(value));
-    }
-    let ws = origin.replacen("http", "ws", 1);
-    let extra = if e.admin {
-        " wss: ws://127.0.0.1:*"
-    } else {
-        ""
-    };
-    let csp = format!(
-        "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' {ws}{extra}; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-    );
-    h.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_str(&csp).unwrap(),
-    );
-    res
-}
-async fn upgrade(State(e): State<Endpoint>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
-    let wanted = origin_for(&e);
-    let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok());
-    let client = !e.admin
-        && origin.is_some_and(|s| {
-            s.strip_prefix("http://127.0.0.1:")
-                .and_then(|p| p.parse::<u16>().ok())
-                .is_some_and(|p| p >= 1024)
-        });
-    if wanted.is_none() || (origin != wanted.as_deref() && !client) {
-        return StatusCode::FORBIDDEN.into_response();
-    }
-    let Ok(slot) = e.slots.clone().try_acquire_owned() else {
-        return StatusCode::TOO_MANY_REQUESTS.into_response();
-    };
-    ws.max_message_size(32768)
-        .max_frame_size(32768)
-        .on_upgrade(move |sock| async move {
-            let _slot = slot;
-            session(e, sock).await;
-        })
-}
-fn routes(server: Arc<Server>, admin: bool) -> Router {
-    let slots = if admin { 6 } else { server.limit + 40 };
-    let e = Endpoint {
-        server,
-        admin,
-        slots: Arc::new(Semaphore::new(slots)),
-    };
-    macro_rules! asset {
-        ($file:literal,$mime:literal) => {
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, $mime)],
-                    &include_bytes!(concat!("../web/", $file))[..],
-                )
-            })
-        };
-    }
-    Router::new()
-        .route("/", asset!("index.html", "text/html; charset=utf-8"))
-        .route(
-            "/app.js",
-            asset!("app.js", "text/javascript; charset=utf-8"),
-        )
-        .route(
-            "/rtc.js",
-            asset!("rtc.js", "text/javascript; charset=utf-8"),
-        )
-        .route("/lume.css", asset!("lume.css", "text/css; charset=utf-8"))
-        .route("/lago.png", asset!("lago.png", "image/png"))
-        .route("/lume.svg", asset!("lume.svg", "image/svg+xml"))
-        .route("/lume.woff2", asset!("lume.woff2", "font/woff2"))
-        .route(
-            "/audio.js",
-            asset!("audio.js", "text/javascript; charset=utf-8"),
-        )
-        .route(
-            "/pcm.js",
-            asset!("pcm.js", "text/javascript; charset=utf-8"),
-        )
-        .route(
-            "/settings.js",
-            asset!("settings.js", "text/javascript; charset=utf-8"),
-        )
-        .route(
-            "/adaptive.js",
-            asset!("adaptive.js", "text/javascript; charset=utf-8"),
-        )
-        .route(
-            "/view.js",
-            asset!("view.js", "text/javascript; charset=utf-8"),
-        )
-        .route(
-            "/capture.js",
-            asset!("capture.js", "text/javascript; charset=utf-8"),
-        )
-        .route("/ws", get(upgrade))
-        .layer(middleware::from_fn_with_state(e.clone(), guard))
-        .with_state(e)
-}
-async fn reject(ws: &mut WebSocket, reason: &str) {
-    let msg = json!({"t":"error","reason":reason}).to_string();
-    let _ = ws.send(Message::Text(msg.into())).await;
-    let _ = ws.send(Message::Close(None)).await;
-}
-// Test rooms can opt in to a TURN service on this computer only. Never send
-// production TURN credentials to a local test or to a LAN room.
-fn ice_config(online: bool, local: bool) -> Value {
-    if !online {
-        if local
-            && let (Ok(port), Ok(user), Ok(secret)) = (
-                std::env::var("LUME_LOCAL_TURN_PORT"),
-                std::env::var("LUME_LOCAL_TURN_USER"),
-                std::env::var("LUME_LOCAL_TURN_PASS"),
-            )
-            && let Ok(port) = port.parse::<u16>()
-            && port >= 1024
-            && !user.is_empty()
-            && !secret.is_empty()
-        {
-            return json!([{"urls":[format!("turn:127.0.0.1:{port}?transport=udp"),format!("turn:127.0.0.1:{port}?transport=tcp")],"username":user,"credential":secret}]);
-        }
-        return json!([]);
-    }
-    let mut list = vec![json!({"urls":"stun:stun.cloudflare.com:3478"})];
-    if let (Ok(url), Ok(user), Ok(pass)) = (
-        std::env::var("LUME_TURN_URL"),
-        std::env::var("LUME_TURN_USER"),
-        std::env::var("LUME_TURN_PASS"),
-    ) && (url.starts_with("turn:") || url.starts_with("turns:"))
-        && !user.is_empty()
-        && !pass.is_empty()
-    {
-        list.push(json!({"urls":url,"username":user,"credential":pass}));
-    }
-    Value::Array(list)
-}
-async fn session(e: Endpoint, mut ws: WebSocket) {
-    let Ok(Some(Ok(Message::Text(msg)))) = timeout(Duration::from_secs(8), ws.recv()).await else {
-        return;
-    };
-    let Ok(hello) = serde_json::from_str::<Hello>(&msg) else {
-        return;
-    };
-    let Some(name) = clean_name(&hello.name) else {
-        return reject(
-            &mut ws,
-            "Use até 26 letras, números, espaços, ponto, hífen ou sublinhado.",
-        )
-        .await;
-    };
-    let server = e.server;
-    let (tx, mut rx) = mpsc::channel::<String>(256);
-    let connection = if let Some(token) = hello.resume {
-        server
-            .room
-            .lock()
-            .unwrap()
-            .as_mut()
-            .ok_or("Sala encerrada.")
-            .and_then(|r| r.resume(hello.id, &token, tx, e.admin))
-    } else if e.admin {
-        if !matches(&server.key, &hello.key) || server.active.swap(true, Ordering::SeqCst) {
-            return reject(&mut ws, "Sessão local inválida ou em uso.").await;
-        }
-        let mut pin = None;
-        let origin = if let Some(ip) = hello.lan {
-            match lan::start(ip, routes(server.clone(), false)).await {
-                Ok((url, hash)) => {
-                    pin = Some(hash);
-                    url
-                }
-                Err(_) => {
-                    server.active.store(false, Ordering::SeqCst);
-                    return reject(
-                        &mut ws,
-                        "Não foi possível abrir a interface de rede selecionada.",
-                    )
-                    .await;
-                }
-            }
-        } else if hello.online {
-            match tunnel::start(server.guest_port).await {
-                Ok((origin, mut t)) => {
-                    let weak = Arc::downgrade(&server);
-                    tokio::spawn(async move {
-                        t.exited().await;
-                        if let Some(s) = weak.upgrade()
-                            && let Some(r) = s.room.lock().unwrap().as_mut()
-                        {
-                            r.end("O túnel foi encerrado. Crie outra sala.")
-                        }
-                    });
-                    origin
-                }
-                Err(err) => {
-                    server.active.store(false, Ordering::SeqCst);
-                    return reject(&mut ws, err).await;
-                }
-            }
-        } else {
-            format!("http://127.0.0.1:{}", server.guest_port)
-        };
-        *server.room.lock().unwrap() = Some(Room::new(
-            name,
-            tx,
-            origin,
-            ice_config(
-                hello.online && pin.is_none(),
-                !hello.online && pin.is_none(),
-            ),
-            pin,
-            server.limit,
-        ));
-        Ok((0, 0))
-    } else {
-        server
-            .room
-            .lock()
-            .unwrap()
-            .as_mut()
-            .ok_or("Sala encerrada.")
-            .and_then(|r| r.request(&hello.key, name, tx))
-    };
-    let (id, rev) = match connection {
-        Ok(v) => v,
-        Err(err) => return reject(&mut ws, err).await,
-    };
-    let mut beat = interval(Duration::from_secs(6));
-    let mut seen = Instant::now();
-    let mut window = Instant::now();
-    let mut frames = 0;
-    let mut bytes = 0;
-    let mut commands = 0;
-    let mut leave = false;
-    loop {
-        if rx.len() >= rx.max_capacity() {
-            break;
-        }
-        let output = tokio::select! {
-        _=beat.tick()=>{
-        if seen.elapsed()>Duration::from_secs(22){break}
-        Message::Ping(Vec::new().into())}
-        msg=rx.recv()=>{
-        let Some(text)=msg else{break};Message::Text(text.into())}
-        recv=ws.recv()=>{
-        seen=Instant::now();
-        if window.elapsed()>=Duration::from_secs(1){window=seen;frames=0;bytes=0;commands=0}
-        frames+=1;if frames>256{break}
-        match recv{
-        Some(Ok(Message::Text(data)))=>{
-        bytes+=data.len();if bytes>768*1024{break}
-        let Ok(event)=serde_json::from_str::<Event>(&data)else{leave=true;break};
-        if !matches!(&event,Event::Signal{..}|Event::Watch{..}){commands+=1;if commands>32{break}}
-        let mut lock=server.room.lock().unwrap();
-        let Some(r)=lock.as_mut()else{break};
-        if !r.current(id,rev){break}
-        if !r.handle(id,event){leave=true;break}
-        continue;
-        }
-        Some(Ok(Message::Ping(_)))|Some(Ok(Message::Pong(_)))=>continue,
-        _=>break,
-        }
-        }
-        };
-        if !matches!(
-            timeout(Duration::from_secs(5), ws.send(output)).await,
-            Ok(Ok(()))
-        ) {
-            break;
-        }
-    }
-    if let Some(r) = server.room.lock().unwrap().as_mut() {
-        r.disconnect(id, rev, leave)
-    }
-    let _ = timeout(Duration::from_millis(200), ws.send(Message::Close(None))).await;
-}
-fn launch(url: &str) -> bool {
-    #[cfg(windows)]
-    {
-        use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
-        let wide: Vec<_> = url.encode_utf16().chain([0]).collect();
-        // Pass a URL directly to the default browser without a command shell.
-        unsafe {
-            (ShellExecuteW(
-                std::ptr::null_mut(),
-                std::ptr::null(),
-                wide.as_ptr(),
-                std::ptr::null(),
-                std::ptr::null(),
-                SW_SHOWNORMAL,
-            ) as isize)
-                > 32
-        }
-    }
-    #[cfg(not(windows))]
-    {
-        let cmd = if cfg!(target_os = "macos") {
-            "/usr/bin/open"
-        } else {
-            "xdg-open"
-        };
-        std::process::Command::new(cmd)
-            .arg(url)
-            .status()
-            .is_ok_and(|s| s.success())
-    }
-}
 #[tokio::main(worker_threads = 2)]
 async fn main() -> std::io::Result<()> {
-    #[cfg(any(windows, target_os = "macos"))]
-    {
-        let args: Vec<_> = std::env::args().collect();
-        if matches!(
-            args.get(1).map(|s| s.as_str()),
-            Some("--sessions" | "--exclude" | "--include")
-        ) {
-            return system_audio::run(&args).map_err(|e| std::io::Error::other(e.to_string()));
-        }
+    let data = lume::default_data_dir();
+    lume::use_data_dir(data.as_deref());
+    // Shared account server for several devices. Put it behind HTTPS.
+    if std::env::args().any(|a| a == "--directory") {
+        return lume::directory_server().await;
     }
-    let local = TcpListener::bind("127.0.0.1:0").await?;
-    let guests = TcpListener::bind("127.0.0.1:0").await?;
-    let s = Arc::new(Server {
-        key: secret(),
-        host_origin: format!("http://{}", local.local_addr()?),
-        guest_port: guests.local_addr()?.port(),
-        active: false.into(),
-        room: Mutex::new(None),
-        shutdown: Notify::new(),
-        limit: std::env::var("LUME_CAPACITY")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(24usize)
-            .clamp(2, 128),
-    });
-    let url = format!("{}/#h={}", s.host_origin, s.key);
-    let owner = routes(s.clone(), true);
-    let visitors = routes(s.clone(), false);
-    println!(
-        "Lume 2.0 beta 2 • Compartilhamento de tela\nMantenha o Lume aberto. Convide pelo botão dentro da sala."
-    );
-    if std::env::args().any(|a| a == "--no-open") || !launch(&url) {
-        println!("Endereço local privado. Não envie a ninguém.\n{url}")
+    if std::env::args().any(|a| a == "--backup") {
+        return lume::backup().map_err(std::io::Error::other);
     }
-    let back = s.clone();
-    tokio::spawn(async move {
-        loop {
-            sleep(Duration::from_millis(500)).await;
-            let ended = if let Some(r) = back.room.lock().unwrap().as_mut() {
-                r.sweep();
-                r.ended
-            } else {
-                false
-            };
-            if ended {
-                sleep(Duration::from_millis(350)).await;
-                back.shutdown.notify_one();
-                break;
-            }
-        }
-    });
-    let managed = std::env::args().any(|s| s == "--desktop");
-    if managed {
-        let b = s.clone();
-        std::thread::spawn(move || {
-            let mut s = String::new();
-            let _ = std::io::stdin().read_line(&mut s);
-            b.shutdown.notify_one();
-        });
+    let core = lume::start(lume::Options {
+        capacity: lume::capacity_from_env(),
+        shell: Some(Arc::new(Browser(Mutex::default()))),
+        data_dir: data,
+    })
+    .await?;
+    println!("{}", lume::BANNER);
+    if std::env::args().any(|a| a == "--no-open") || !lume::open_browser(core.url()) {
+        println!("Endereço local privado. Não envie a ninguém.\n{}", core.url())
     }
     tokio::select! {
-        result=axum::serve(local,owner)=>result?,
-        result=axum::serve(guests,visitors)=>result?,
-        _=tokio::signal::ctrl_c()=>{},
-        _=s.shutdown.notified()=>{},
-        _=async {loop{sleep(Duration::from_secs(900)).await;if !managed && !s.active.load(Ordering::SeqCst){break}}}=>{},
+        _ = core.finished() => {}
+        _ = tokio::signal::ctrl_c() => {}
+        _ = async {
+            loop {
+                sleep(Duration::from_secs(900)).await;
+                if !core.active() {
+                    break;
+                }
+            }
+        } => {}
     }
+    core.close();
+    // Let sessions deliver their last messages and helpers stop.
+    sleep(Duration::from_millis(250)).await;
     Ok(())
 }

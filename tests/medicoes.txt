@@ -97,3 +97,32 @@ Remote [ 1920, 1080, '0 ms', '1920×1080 · 60 fps · 746 kb/s · 0 ms · Boa' ]
 Remote playback {"bands":[-37,-66,-76],"volume":0.32,"muted":true,"unmuted":true,"fps":57.38973433067493,"width":1920,"height":1080}
 after disconnect [ 'ended', 'ended', 0, 1 ]
 PASS isolated graphical capture, selected sound, automatic stop and recovery
+
+BETA 3 • Tauri 2 • 13/12/2026 • Linux x86-64, mesma máquina para beta 2 e beta 3
+24 pessoas, núcleos em sequência
+beta 2  PASS 45.0 seconds, 96 messages x 24 p50/p95 ms 0.909 1.492  RSS max MiB 8.641  CPU %core 0.267
+beta 3  PASS 45.0 seconds, 96 messages x 24 p50/p95 ms 0.911 1.383  RSS max MiB 8.320  CPU %core 0.244
+64 pessoas, 60 s alvo
+beta 2  PASS 65.58 seconds, 256 messages x 64 p50/p95 ms 1.864 3.622  RSS max MiB 14.707
+beta 3  PASS 65.61 seconds, 256 messages x 64 p50/p95 ms 1.824 4.677  RSS max MiB 14.844  (dois ensaios de 64 rodando ao mesmo tempo)
+beta 3  PASS 65.65 seconds, 256 messages x 64 p50/p95 ms 1.986 3.238  RSS max MiB 14.680  (idem)
+O núcleo já era Rust. A diferença entre as versões fica dentro da variação do ensaio.
+PASS TLS 1.3, pin rejected/accepted, approval on loopback
+tests/media.mjs: arquivos incorporados e origem externa recusada; senhas, fila, aprovação, chat; oferta, resposta e 3 faixas
+tests/bridge.mjs: origem e chave; preferências 0600; rede local pelo núcleo com pin errado recusado; som de aplicativo pico 0.40
+tests/browser.mjs (Chromium 1.63, Xvfb, PulseAudio nulo): convidada recebe vídeo 1280x720 e som do aplicativo, pico 0.67, sem erros de JavaScript
+
+Pacotes e memória no Linux
+Electron 45.7.0 sozinho: zip Linux 124 MB, zip Windows 159 MB
+Lume beta 3 .deb completo: 22.9 MiB, com cloudflared oficial; executável lume-desktop 8.5 MB com o núcleo
+App Linux parado com a sala no navegador: janela GTK nativa, PSS 80 MiB
+Versão intermediária com janela de controle em WebKitGTK: PSS 87 + 21 + 190 MiB, descartada
+
+BETA 6 (13/12/2026, mesmo contêiner Linux x86_64, núcleo release)
+- loopback.py 24 pessoas: aprovado; RSS 19,2 MiB inicial, 19,4 MiB máximo (debug).
+- loopback.py --stress 64: p50 1,90 ms, p95 4,72 ms; RSS 16,4 a 16,6 MiB.
+- bridge.mjs: métricas, grupos de mixagem (troca de janela), pico de som 0,40.
+- browser.mjs: vídeo 1280x720 e som do aplicativo, pico 0,55; troca de janela sem parar, pico 0,56; WebAssembly carregado nas duas páginas.
+- directory.py: conta, sala restrita, reabertura, logout, login e backup aprovados.
+- App Tauri Linux sob Xvfb: segunda execução com lume://join/ entregue à página; consulta de versões ao GitHub respondida; RSS do app 104 MiB.
+- Pacote .deb 25,5 MiB (cloudflared 40 MiB descompactado); lume-desktop 14,4 MB; assinatura de atualização com a mesma chave do app.

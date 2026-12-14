@@ -1,25 +1,38 @@
+import {handoff} from './handoff.js';
+import {updates} from './updates.js';
+import {effects,cue} from './effects.js';
+import {diagnostics,warning} from './diagnostics.js';
+import {cameraControls} from './camera.js';
+import {account,device,identity,proof,syncProfile} from './identity.js';
+import {configure,setupAdmin,inspect} from './admin.js';
 import {Mesh} from './rtc.js';
+import {connect as bridge} from './native.js';
+import {loadMedia} from './media.js';
 import {profile,prefs,load,save,invitation,code,thumbnail} from './settings.js';
 import {microphone,devices} from './audio.js';
 import {capture,sizing} from './capture.js';
 import {$,show,txt,el,icon,button,setButton,panel,confirmAction,avatar,range,toast,people,levels,Grid} from './view.js';
-const params=new URLSearchParams(location.hash.slice(1)),localKey=params.get('h'),invited=params.get('i');
+const returning=history.state?.lumeDownload;
+const params=new URLSearchParams(location.hash.slice(1)),localKey=params.get('h'),invited=params.get('i')||returning?.key;
+const pin=params.get('p')||returning?.pin;
+const inviteUrl=location.origin+'/#i='+invited+(pin?'&p='+pin:'');
 history.replaceState(null,'',location.pathname);
 let host=!!localKey,local=false,lan=false,started=false,closed=false,locked=false,me,capacity;
 let ws,endpoint,hello,sessionToken,mesh,grid,startTime,ticker,meter,attempt=0,deadline=0,nextAttempt,timeout;
 let users=[],waiting=[],profiles=new Map(),selected=new Set(),unread=0,muted=false;
 let captureRequest,microphoneRequest,sourceVersion=0;
-let screen=null,mic=null,talking=false,requesting=false,choosing=false,epoch=0,photo='',selectedIndex=-1;
-const native=window.lume,platform=native?.platform;
+let screen=null,mic=null,talking=false,requesting=false,choosing=false,epoch=0,photo='';
+let native=null,platform,joining=false;
 const send=obj=>{if(ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify(obj))};
 const opt=(id,v,label)=>{const o=el('option','',label);o.value=v;$(id).append(o)};
 const username=s=>s.toLowerCase().normalize('NFD').replace(/[^a-z0-9._-]/g,'').slice(0,22);
-function report(e){return e.name==='NotAllowedError'?'Seleção cancelada ou sem permissão no sistema.':e.message||'Não foi possível iniciar a captura.'}
+function report(e){warning('capture');return e.name==='NotAllowedError'?'Seleção cancelada ou sem permissão no sistema.':e.message||'Não foi possível iniciar a captura.'}
 function status(title,reason,pin=''){
- show('lobby');show('room',false);show('start',false);show('status');txt('headline',title);txt('reason',reason);
- show('pin',!!pin);show('cancel',!!pin);txt('pin',pin);show('restart',closed&&!!native);
+ show('lobby');show('room',false);show('start',false);show('handoff',false);show('status');txt('headline',title);txt('reason',reason);
+ show('pin',!!pin);show('cancel',!!pin);txt('pin',pin);show('restart',closed&&!!(native?.canRestart||window.mobileLume));
 }
 function error(msg){
+ native?.call?.(false).catch(()=>{});
  show('status',false);show('start');show('error');txt('error',msg);
  $('online').disabled=false;
 }
@@ -31,18 +44,20 @@ function changeRole(create){
  host=create;show('joinTabs',!!localKey);show('createFields',create);show('joinFields',!create&&!invited);
  $('createTab').classList.toggle('selected',create);$('joinTab').classList.toggle('selected',!create);
  txt('action',create?'Criar sala':'Pedir para entrar');show('error',false);
- if(!create)txt('explain','Aguarde a aprovação do anfitrião. Participantes podem ver seu IP em conexões diretas.');
- else if($('route').value==='online')txt('explain','Um link temporário da Cloudflare conecta os convidados. Você aprova cada entrada.');
+ if(!create)txt('explain','A sala pode exigir aprovação. Participantes podem ver seu IP em conexões diretas.');
+ else if($('route').value==='online')txt('explain','Um link temporário da Cloudflare conecta os convidados. A entrada segue a política da sala.');
  else if($('route').value==='local')txt('explain','Para testar, abra o convite em outra aba deste computador.');
  else txt('explain','A sala usará o endereço local escolhido. Compartilhe o código apenas com amigos na mesma rede.');
 }
 $('createTab').onclick=()=>changeRole(true);$('joinTab').onclick=()=>changeRole(false);
 $('route').onchange=()=>changeRole(true);
 $('help').onclick=()=>panel('info');
-$('restart').onclick=()=>native?.restart();
+$('restart').onclick=()=>native?native.restart():location.reload();
+$('save').addEventListener('click',syncProfile);
 for(const id of ['close','back','save','understood'])$(id).onclick=()=>$('dialog').close();
-$('dialog').onclose=()=>{if(!$('picker').hidden&&!screen&&!choosing){sourceVersion++;audioVersion++;$('sources').replaceChildren();native?.stop()}};
+$('dialog').onclose=()=>{if(!$('picker').hidden&&!screen&&!choosing){sourceVersion++;audioVersion++;native?.stop().catch(()=>{})}};
 $('profile').onclick=()=>{
+ for(const id of ['private','hideDevice'])$(id).checked=prefs[id];$('bio').value=prefs.bio;$('username').disabled=!!account;
  photo=prefs.avatar;txt('profileError','');$('username').value=prefs.user;
  $('display').value=started?prefs.name:($('name').value||prefs.name);$('note').value=prefs.note;$('presence').value=prefs.status;
  $('image').value='';showPhoto();panel('account');
@@ -53,10 +68,11 @@ $('presence').onchange=showPhoto;$('display').oninput=showPhoto;
 $('image').onchange=async()=>{try{photo=await thumbnail($('image').files[0]);showPhoto();txt('profileError','')}catch(e){txt('profileError',report(e))}};
 function validName(name){return /^[\p{L}\p{N} ._'-]{1,26}$/u.test(name)}
 $('saveProfile').onclick=()=>{
- const user=$('username').value.trim().toLowerCase(),name=$('display').value.trim();
+ const name=$('display').value.trim();
+ const user=$('username').value.trim().toLowerCase()||(username(name).length>=2?username(name):'lume'+crypto.randomUUID().slice(0,6));
  if(!/^[a-z0-9._-]{2,22}$/.test(user)||!validName(name)){txt('profileError','Preencha o nome e use 2 a 22 letras sem acento, números, ponto, hífen ou _ no usuário.');return}
  if(users.some(u=>u.id!==me&&(u.user===user||u.name.toLowerCase()===name.toLowerCase()))){txt('profileError','Nome ou usuário em uso na sala.');return}
- Object.assign(prefs,{avatar:photo,status:$('presence').value,note:$('note').value.trim(),user,name});save(true);$('name').value=name;
+ Object.assign(prefs,{bio:$('bio').value,private:$('private').checked,hideDevice:$('hideDevice').checked,avatar:photo,status:$('presence').value,note:$('note').value.trim(),user,name});save(true);syncProfile();$('name').value=name;
  if(started)announce();$('dialog').close();
 };
 $('invite').onclick=()=>{
@@ -67,7 +83,7 @@ let lastProfile=0,profileTimer;
 function announce(){
  clearTimeout(profileTimer);
  const pause=Math.max(0,850-(Date.now()-lastProfile));
- profileTimer=setTimeout(()=>{if(!closed&&mesh){send(profile());lastProfile=Date.now()}},pause);
+ profileTimer=setTimeout(()=>{if(!closed&&mesh){send({...profile(),bio:prefs.bio,device:device(),...(prefs.private?{note:'',avatar:'',bio:'',status:'online'}:{})});lastProfile=Date.now()}},pause);
 }
 let currentInvite='';
 async function copy(value){
@@ -85,8 +101,11 @@ $('compose').onsubmit=e=>{
  if(text)send({t:'chat',text});$('message').value='';$('message').focus();
 };
 function chat(m){
+ if(m.id!==me&&document.hidden&&prefs.notifications&&prefs.status!=='busy')window.mobileLume?.notify().catch(()=>warning('notification'));
  show('noMessages',false);
  const block=el('div');block.append(el('strong','',m.id===me?'Você':m.name),el('time','',new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})),el('p','',m.text));
+ block.dataset.message=m.message;
+ if(users.find(u=>u.id===me)?.role>=2)block.append(button('x','Apagar mensagem',()=>send({t:'erase',message:m.message})));
  const log=$('messages');log.append(block);if(log.children.length>101)log.children[1].remove();
  log.scrollTop=log.scrollHeight;if($('chat').hidden){show('unread');txt('unread',++unread)}
 }
@@ -95,7 +114,7 @@ function queue(){
  q.append(el('p','','Confirme o código com seu amigo'));
  for(const u of waiting){
   const row=el('div','request'),who=el('div','who');
-  who.append(el('strong','',u.name),el('small','','Código '+u.pin));
+  who.append(el('strong','',u.name),el('small','','Código '+u.pin+(u.uid?' · ID '+u.uid.slice(0,10):' · Visitante')));
   row.append(who,button('check','Aceitar '+u.name,()=>send({t:'admit',id:u.id}),'primary'),button('x','Recusar '+u.name,()=>send({t:'remove',id:u.id}),'danger'));
   q.append(row);
  }
@@ -111,29 +130,39 @@ function redraw(){
  txt('prompt',active.length?'Telas disponíveis':users.length<=1?'Tudo pronto por aqui':'Quem vai transmitir?');
  txt('sub',active.length?'Escolha Assistir ao lado de um participante.':users.length<=1?(local?'Abra o convite em outra aba para testar.':'Use Convidar para chamar seus amigos.'):'Use Compartilhar tela para iniciar sua transmissão.');
  setButton('lock',locked?'lock-open':'lock-keyhole',locked?'Destrancar sala':'Trancar sala',locked?'Destrancar sala':'Trancar sala');
- people({users,me,mesh,host,requestView:watch,send,remove:u=>confirmAction('Remover participante?',u.name+' perderá o acesso à sessão. Tranque a sala para impedir novos pedidos.',()=>send({t:'remove',id:u.id}))});
+ people({users,me,mesh,inspect,host:users.find(u=>u.id===me)?.role>=2,requestView:watch,send,remove:u=>confirmAction('Remover participante?',u.name+' perderá o acesso à sessão. Tranque a sala para impedir novos pedidos.',()=>send({t:'remove',id:u.id}))});
  levels(mesh,me,talking);grid?.sync();
 }
+let camera=null;
+const closeCamera=cameraControls((track,notify)=>{
+ const was=!!camera;camera=track;if(was!==!!track)cue(track?'cameraOn':'cameraOff');
+ if(notify&&was!==!!track)send({t:'camera',on:!!track});
+ update();redraw();
+});
 function controls(){
+ const mask=users.find(u=>u.id===me)?.mask||0;
+ $('mic').disabled=!!(mask&1);$('camera').disabled=!!(mask&4);
+ $('camera').setAttribute('aria-pressed',!!camera);
+ show('swap',!!screen&&!choosing);
  setButton('mic',mic?'mic':'mic-off',mic?'Desligar microfone':'Ligar microfone','',!!mic);
  setButton('sound',muted?'volume-x':'volume-2',muted?'Ouvir a sala':'Silenciar a sala','',muted);
  const label=screen?'Parar transmissão':choosing?'Escolhendo…':'Compartilhar tela';
  setButton('share',screen?'monitor-stop':'monitor-up',label,label);
- $('share').disabled=choosing;$('share').className=screen?'danger':'primary';
+ $('share').disabled=choosing||!!(mask&2);$('share').className=screen?'danger':'primary';
  const sound=screen?.audio?.readyState==='live';
  show('sending',!!screen);
  if(screen)txt('sending',sound?'Tela com áudio':'Tela sem áudio');
- native?.indicator(sound?'sound':!!screen,!!mic).catch(()=>{});
+ native?.indicator(sound?'sound':!!screen,!!mic,!!camera).catch(()=>{});
 }
 function update(){
  const self=users.find(u=>u.id===me);
- mesh?.update([self?.screen?screen?.track||null:null,self?.mic?mic?.track||null:null,self?.screen?screen?.audio||null:null]);
+ mesh?.update([self?.screen?screen?.track||null:null,self?.mic?mic?.track||null:null,self?.screen?screen?.audio||null:null,self?.camera?camera:null]);
  controls();
 }
 function endCapture(notify=true){
- screen?.close();screen=null;if(notify)send({t:'share',on:false});update();redraw();
+ captureRequest?.abort();screen?.close();screen=null;if(notify){send({t:'share',on:false});cue('shareOff')};update();redraw();
 }
-function silence(notify=true){mic?.close();mic=null;talking=false;if(notify)send({t:'mic',on:false});update()}
+function silence(notify=true){if(mic)cue("micOff");mic?.close();mic=null;talking=false;if(notify)send({t:'mic',on:false});update()}
 $('mic').onclick=async()=>{
  if(mic){silence();return}
  if(requesting)return;
@@ -141,25 +170,25 @@ $('mic').onclick=async()=>{
  try{
   const result=await microphone(()=>silence(),v=>talking=v,microphoneRequest.signal);
   if(start!==epoch||closed){result.close();return}
-  mic=result;send({t:'mic',on:true});update();
+  mic=result;cue("micOn");send({t:'mic',on:true});update();
  }catch(e){if(start===epoch&&!closed)toast(report(e))}finally{requesting=false;microphoneRequest=null}
 };
 function hear(value){
- muted=value;mesh.silent=value;show('unlock',false);mesh.mixAll();controls();
+ if(muted!==value)cue(value?'outputOff':'outputOn');muted=value;mesh.silent=value;show('unlock',false);mesh.mixAll();controls();
 }
 $('sound').onclick=()=>hear(!muted);$('unlock').onclick=()=>hear(false);
 function cleanup(){
  epoch++;sourceVersion++;audioVersion++;captureRequest?.abort();microphoneRequest?.abort();clearTimeout(profileTimer);clearInterval(ticker);clearInterval(meter);
- grid?.clear();grid=null;mesh?.close();mesh=null;
+ closeCamera(false);grid?.clear();grid=null;mesh?.close();mesh=null;
  screen?.close();screen=null;mic?.close();mic=null;talking=false;
- native?.stop().catch(()=>{});controls();$('dialog').close();
+ native?.stop?.().catch(()=>{});controls();$('dialog').close();
 }
 function finish(reason){
- if(closed)return;closed=true;clearTimeout(nextAttempt);clearTimeout(timeout);
+ if(closed)return;closed=true;native?.call?.(false).catch(()=>{});clearTimeout(nextAttempt);clearTimeout(timeout);
  send({t:'leave'});ws?.close();cleanup();sessionToken='';currentInvite='';$('link').value='';
  $('messages').replaceChildren();$('roster').replaceChildren();$('queue').replaceChildren();
  show('invite',false);show('roominfo',false);show('toast',false);
- status(started?'Sala encerrada':'Pedido encerrado',reason+(native?'':host?' Abra o programa para criar outra sala.':' Abra o convite para voltar.'));
+ status(started?'Sala encerrada':'Pedido encerrado',reason+(native?.canRestart?'':host?' Abra o programa para criar outra sala.':' Abra o convite para voltar.'));
 }
 function metrics(){
  const secs=Math.floor((Date.now()-startTime)/1000),pad=n=>String(n).padStart(2,'0');
@@ -168,8 +197,23 @@ function metrics(){
 }
 function message(m){
  switch(m.t){
+ case 'challenge':
+  {
+   const challenged=ws;
+   proof(m.challenge,endpoint).then(data=>{
+    if(challenged===ws&&ws.readyState===1&&!closed)send({...hello,...data});
+   }).catch(()=>{
+    if(challenged!==ws||closed)return;
+    ws=null;clearTimeout(timeout);challenged.close();error('Não foi possível validar sua conta. Entre novamente.');
+   });
+   break;
+  }
+ case 'roomImage':show('roomIcon',!!m.image);if(m.image)$('roomIcon').src=m.image;break;
+ case 'policy':configure(m,me);break;
+ case 'erase':for(const item of $('messages').children)if(item.dataset.message===String(m.message))item.remove();break;
  case 'pending':status('Aguardando aprovação','Confirme o código com o anfitrião. O pedido vale por dois minutos.',m.pin);break;
  case 'welcome':
+  cue(started?'back':'accepted');
   if(!started)startTime=Date.now();else toast('Reconectado. Ative o microfone e a tela novamente se quiser.');
   started=true;deadline=attempt=0;me=m.id;local=m.local;lan=m.lan;capacity=m.limit;sessionToken=m.resume;
   users=[];profiles.clear();waiting=[];queue();
@@ -184,16 +228,27 @@ function message(m){
   if(currentInvite&&currentInvite!==m.url)txt('inviteText','Convite renovado. O anterior foi invalidado.');
   currentInvite=m.url;$('link').value=lan?code(m.url):m.url;break;
  case 'queue':
-  if(m.people.length>waiting.length){tab(false);toast('Novo pedido de entrada. Confira o código antes de aceitar.')}
+  if(m.people.length>waiting.length){cue('request');tab(false);toast('Novo pedido de entrada. Confira o código antes de aceitar.')}
   waiting=m.people;queue();break;
  case 'profile':profiles.set(m.id,m);break;
  case 'state':{
   const self=users.find(u=>u.id===me);
+  if(users.length)for(const incoming of m.users){
+   if(incoming.id===me)continue;
+   const previous=users.find(u=>u.id===incoming.id);
+   if(incoming.screen&&incoming.active&&!previous?.screen)cue('shareOn');
+  }
+  if(users.length&&users.length!==m.users.length)cue(users.length<m.users.length?'enter':'leave');
+  capacity=m.limit;configure(m,me);
   users=m.users.map(u=>({...profiles.get(u.id),...u}));locked=m.locked;
   for(const id of profiles.keys())if(!users.some(u=>u.id===id))profiles.delete(id);
   for(const id of selected)if(!users.some(u=>u.id===id&&u.screen&&u.active))selected.delete(id);
-  txt('mode',locked?'Sala trancada':lan?'Rede local':local?'Teste local':'Sala privada');
+  txt('mode',locked?'Sala trancada':m.name|| (lan?'Rede local':local?'Teste local':'Sala privada'));
   if(self?.screen&&!users.find(u=>u.id===me)?.screen)endCapture(false);
+  const current=users.find(u=>u.id===me);
+  if(current?.mask&1){microphoneRequest?.abort();if(mic)silence(false)}
+  if(current?.mask&2){captureRequest?.abort();if(screen)endCapture(false)}
+  if(current?.mask&4)closeCamera(false);
   mesh.sync(users);update();redraw();break;
  }
  case 'watch':case 'view':{
@@ -203,9 +258,9 @@ function message(m){
  }
  case 'signal':mesh.receive(m.from,m.data);break;
  case 'retry':if(mesh.peers.has(m.id)){mesh.connect(m.id);mesh.sync();redraw()}break;
- case 'chat':chat(m);break;
+ case 'chat':cue(m.id===me?'sent':'received');chat(m);break;
  case 'notice':toast(m.msg);break;
- case 'end':finish(m.reason);break;
+ case 'end':if(!started)cue('denied');finish(m.reason);break;
  }
 }
 function reconnect(){
@@ -222,41 +277,59 @@ function connect(retry=false){
  let socket;try{socket=new WebSocket(endpoint.replace(/^http/,'ws')+'/ws')}catch{return retry?reconnect():error('Endereço de sala inválido.')}
  ws=socket;let rejected=false;
  timeout=setTimeout(()=>socket.close(),retry?4500:50000);
- socket.onopen=()=>{if(socket===ws)send(retry?{name:prefs.name,key:'',resume:sessionToken,id:me}:hello)};
+ socket.onopen=()=>{if(socket!==ws)return;if(!retry&&account){socket.send('identify');return}send(retry?{name:prefs.name,key:'',resume:sessionToken,id:me}:hello)};
  socket.onmessage=e=>{
   if(socket!==ws||closed)return;
-  clearTimeout(timeout);
   let m;try{m=JSON.parse(e.data)}catch{socket.close();return}
-  if(m.t==='error'){rejected=true;if(retry)finish(m.reason);else error(m.reason);return}
+  if(['welcome','end','error','pending'].includes(m.t))clearTimeout(timeout);
+  if(m.t==='error'){rejected=true;socket.close();if(retry)finish(m.reason);else error(m.reason);return}
   message(m);
  };
  socket.onclose=()=>{
   if(socket!==ws||closed||rejected)return;
   clearTimeout(timeout);
   if(!started)return error('Não foi possível conectar. Confira o convite e tente novamente.');
-  cleanup();reconnect();
+  warning('connection');cue('lost');cleanup();reconnect();
  };
 }
 $('start').onsubmit=async e=>{
- e.preventDefault();const name=$('name').value.trim().replace(/\s+/g,' ');
+ e.preventDefault();if(joining||closed||ws?.readyState<2)return;
+ const name=$('name').value.trim().replace(/\s+/g,' ');
  if(!validName(name))return error('Use até 26 letras, números, espaços, ponto, apóstrofo, hífen ou sublinhado.');
  try{
+  joining=true;$('online').disabled=true;
   let target;
   if(host)target={origin:location.origin,key:localKey};
-  else target=invitation(invited?location.origin+'/#i='+invited:$('address').value);
-  if(target.pin){if(!native)throw Error('Abra o convite local no app Lume.');await native.pin(target.host,target.pin)}
+  else target=invitation(invited?inviteUrl:$('address').value);
+  if(window.mobileLume&&!target.host.endsWith('.trycloudflare.com'))throw Error('Use o convite de internet do anfitrião.');
+  if(target.pin){if(!native?.relay)throw Error('Abra o convite de rede local no app Lume.');target.origin=await native.relay(target.origin,target.pin)}
   prefs.name=name;
   if(!prefs.user)prefs.user=username(name).length>=2?username(name):'lume'+crypto.randomUUID().slice(0,6);
   save(true);endpoint=target.origin;
   const route=$('route').value;
   hello={name,key:target.key,online:host&&route==='online'};
+  if(account)await syncProfile();
+  if(closed)return;
+  if(host&&account){
+   const ids=state=>account.friends.filter(f=>f.state===state).slice(0,250).map(f=>f.id);
+   hello.friends=ids('friend');hello.blocked=ids('blocked');
+  }
   if(host&&!['local','online'].includes(route))hello.lan=route;
-  $('online').disabled=true;show('error',false);
+  await native?.call?.(true);$('online').disabled=true;show('error',false);
   status(host?'Abrindo a sala…':'Enviando pedido…',hello.online?'Criando um link temporário. Isso pode levar alguns segundos.':'Conectando ao Lume.');
   connect();
- }catch(err){error(report(err))}
+ }catch(err){error(report(err))}finally{joining=false}
 };
-window.addEventListener('pagehide',()=>{if(!closed){send({t:'leave'});cleanup();ws?.close()}});
+window.addEventListener('sessionexpired',()=>{if(joining||ws&&ws.readyState<2)finish('A sessão da conta foi revogada ou expirou.')});
+window.addEventListener('pagehide',()=>{
+ if(!closed&&ws){
+  closed=true;clearTimeout(nextAttempt);clearTimeout(timeout);
+  send({t:'leave'});cleanup();ws.close();
+ }
+});
+window.addEventListener('pageshow',e=>{
+ if(e.persisted&&closed)status('Sessão encerrada','Reabra o convite para entrar novamente.');
+});
 window.addEventListener('storagefail',()=>toast('Não foi possível salvar as preferências neste dispositivo.'));
 function presets(){
  $('preset').value=prefs.performance;$('resolution').value=prefs.height;$('fps').value=prefs.fps;
@@ -272,6 +345,8 @@ $('resolution').onchange=()=>{prefs.height=Number($('resolution').value);adjust(
 $('fps').onchange=()=>{prefs.fps=Number($('fps').value);adjust()};
 $('options').onclick=async()=>{
  panel('settings');presets();
+ $('bitrate').value=prefs.bitrate;$('bitrate').onchange=()=>{prefs.bitrate=Math.max(0,Math.min(100,+$('bitrate').value));adjust()};
+ $('lowData').checked=prefs.lowData;$('lowData').onchange=()=>{prefs.lowData=$('lowData').checked;adjust()};
  for(const k of ['noise','echo','autoGain']){
   $(k).checked=prefs[k];$(k).onchange=()=>{prefs[k]=$(k).checked;save()};
  }
@@ -287,19 +362,52 @@ $('options').onclick=async()=>{
  if(!('setSinkId' in HTMLMediaElement.prototype)){$('output').disabled=true;$('output').options[0].text='Use a saída do sistema'}
 };
 let audioVersion=0;
+// In the browser the call itself plays through the browser. Leave it out by default.
+const browsers=/chrom|firefox|brave|edge|opera|vivaldi|librewolf|zen/i;
+const audioCards={
+ app:['monitor-up','Janela','Som do programa'],
+ mix:['volume-2','Aplicativos','Escolher fontes'],
+ system:['sliders-horizontal','Sistema','Som do computador'],
+ none:['volume-x','Sem áudio','Só a imagem']
+};
+function soundChoices(){
+ const choices=$('soundChoices');choices.replaceChildren();
+ for(const [value,[sym,name,info]] of Object.entries(audioCards)){
+  if(![...$('audioMode').options].some(o=>o.value===value))continue;
+  const b=button(sym,name,()=>{$('audioMode').value=value;optionsAudio()},'soundChoice');
+  b.dataset.mode=value;b.append(el('strong','',name),el('small','',info));choices.append(b);
+ }
+}
+function countAudio(){
+ const mode=$('audioMode').value;
+ const inputs=[...$('apps').querySelectorAll('input')];
+ const checked=inputs.filter(x=>x.checked).length;
+ const n=mode==='omit'?inputs.length-checked:checked;
+ txt('audioCount',mode==='omit'?checked+' excluídos · '+n+' serão enviados':n+' selecionado(s)');
+}
+$('findApp').oninput=()=>{
+ const needle=$('findApp').value.trim().toLocaleLowerCase();
+ for(const label of $('apps').children)label.hidden=!label.textContent.toLocaleLowerCase().includes(needle);
+};
+$('scanAudio').onclick=()=>optionsAudio();
+$('apps').onchange=countAudio;
 async function optionsAudio(){
  const version=++audioVersion,mode=$('audioMode').value;
  const apps=$('apps');apps.replaceChildren();$('audioDevice').replaceChildren();
- show('apps',['mix','exclude','omit'].includes(mode));show('audioDevice',mode==='device');
+ for(const b of $('soundChoices').children)b.setAttribute('aria-pressed',b.dataset.mode===mode);
+ const picking=['mix','exclude','omit'].includes(mode);
+ show('appFilter',picking);show('audioCount',picking);$('findApp').value='';txt('audioCount','Procurando fontes…');
+ show('apps',picking);show('audioDevice',mode==='device');
  txt('soundInfo',{
   none:'O microfone continua independente da tela.',
-  system:'Pode incluir as vozes da chamada. Se o sistema não oferecer áudio, a tela será enviada sem som.',
+  system:'Outras chamadas e notificações podem ser ouvidas. Para mais privacidade, selecione os aplicativos.',
   tab:'Escolha uma aba e habilite o áudio no seletor. O Lume recusa outra superfície neste modo.',
   window:'Selecione uma janela e escolha o áudio da janela no seletor. Depende do sistema e do navegador.',
   device:'Escolha uma entrada virtual que receba apenas o aplicativo desejado. Não selecione o microfone da chamada.',
   mix:'Marque apenas os aplicativos que deseja enviar. Os demais ficam fora da mistura, inclusive aplicativos que abrirem depois.',
-  omit:'Marque as fontes que devem ficar de fora. Só as fontes atuais desmarcadas serão enviadas. O Lume fica fora da lista. Novas fontes não entram sozinhas.',
-  exclude:'Exclui uma árvore de processos do áudio do sistema. Para evitar vários aplicativos, use a seleção de fontes.'
+  omit:'Marque as fontes que devem ficar de fora. Só as fontes atuais desmarcadas serão enviadas. Discord e o navegador da chamada começam marcados. Novas fontes não entram sozinhas.',
+  exclude:'O Windows permite excluir uma árvore de processos. Para evitar vários aplicativos, use a seleção de fontes.',
+  app:'Escolha uma janela no seletor do sistema. O áudio inclui todo o programa, mesmo se ele tiver várias abas.'
  }[mode]);txt('pickError','');
  try{
   if(mode==='device'){
@@ -314,53 +422,45 @@ async function optionsAudio(){
    for(const x of list){
     const label=el('label','check'),input=el('input');
     input.type=mode==='exclude'?'radio':'checkbox';input.name='app';input.value=x.id;
-    input.checked=x.id===-1||(mode==='omit'&&/discord/i.test(x.label));
+    input.checked=x.id===-1||(mode==='omit'&&(/discord/i.test(x.label)||native.shell==='browser'&&browsers.test(x.label)));
     label.append(input,el('span','',x.label));apps.append(label);
    }
+   countAudio();
   }
- }catch{txt('pickError','Não foi possível consultar as entradas de áudio. Use uma fonte virtual ou compartilhe sem áudio.')}
+ }catch{if(version!==audioVersion)return;txt('audioCount','');txt('pickError','Não foi possível consultar as entradas de áudio. Use uma fonte virtual ou compartilhe sem áudio.')}
 }
 $('audioMode').onchange=optionsAudio;
-$('share').onclick=async()=>{
- if(screen){endCapture();return}
+// System sound from the Rust core. On Windows only inside the app window, where
+// the app can exclude its own process tree and so the voices of the call.
+function nativeSystem(){return !!native?.processAudio&&(platform==='linux'||(platform==='win32'||platform==='darwin')&&native.shell==='window')}
+$('share').onclick=()=>screen?endCapture():selectSource();
+$('swap').onclick=()=>selectSource();
+function selectSource(){
  if(choosing)return;
  if(!navigator.mediaDevices?.getDisplayMedia)return toast('Este dispositivo não oferece captura de tela.');
- const sources=++sourceVersion;selectedIndex=-1;$('go').disabled=!!native;
- $('sources').replaceChildren();$('audioMode').replaceChildren();
+ sourceVersion++;$('go').disabled=false;
+ $('audioMode').replaceChildren();
+ const byWindow=!!native?.processAudio&&native.shell==='window'&&(platform==='win32'||platform==='darwin');
+ if(byWindow)opt('audioMode','app','Som da janela');
  opt('audioMode','none','Sem áudio');
- opt('audioMode','system','Áudio do sistema');
- if(!native){
+ opt('audioMode','system',nativeSystem()&&platform!=='linux'?'Sistema sem o Lume':'Áudio do sistema');
+ if(native?.shell!=='window'){
   opt('audioMode','tab','Som de uma aba');
   if(navigator.mediaDevices.getSupportedConstraints().windowAudio)opt('audioMode','window','Som de uma janela');
  }
  if(native?.processAudio){
-  opt('audioMode','mix','Som de aplicativos escolhidos');
-  opt('audioMode','omit','Aplicativos ativos com exclusões');
-  if(platform==='win32'||platform==='darwin')opt('audioMode','exclude','Sistema exceto um aplicativo');
+  opt('audioMode','mix','Aplicativos selecionados');
+  opt('audioMode','omit','Excluir da lista atual');
+  if(platform==='win32'&&native.shell==='window')opt('audioMode','exclude','Sistema exceto um aplicativo');
  }
  opt('audioMode','device','Entrada de áudio dedicada');
- optionsAudio();panel('picker');
- if(!native){
-  txt('pickText','Escolha a fonte no seletor do navegador após clicar em Iniciar transmissão. Jogos em janela aparecem como janelas.');
-  return;
- }
- txt('pickText','Carregando monitores, janelas e jogos…');
- try{
-  const items=await native.sources();
-  if(sources!==sourceVersion)return;
-  if(!$('dialog').open||$('picker').hidden){native.stop();return}
-  txt('pickText',items.length?'Selecione um monitor, uma janela ou um jogo. Para transmitir só uma aba, entre pelo navegador.':'Nenhuma fonte encontrada. Confira as permissões de captura do sistema.');
-  for(const item of items){
-   const b=el('button','source');b.title=item.name;
-   if(item.thumb){const img=el('img');img.alt='';img.src=item.thumb;b.append(img)}else b.append(icon('monitor-up'));
-   b.append(el('span','',item.name));
-   b.onclick=()=>{selectedIndex=item.index;$('go').disabled=false;for(const x of $('sources').children)x.classList.toggle('chosen',x===b)};
-   $('sources').append(b);
-  }
- }catch{txt('pickError','O sistema não liberou as fontes de captura. Confira a permissão para gravar a tela.')}
+ soundChoices();optionsAudio();panel('picker');
+ txt('shareHeading',screen?'Trocar de tela':'Compartilhar tela');
+ txt('shareAction',screen?'Escolher nova fonte':'Escolher tela ou janela');
+ txt('pickText',screen?'A tela atual continua ao vivo até você confirmar a nova fonte.':'Selecione o áudio. Na próxima etapa, escolha a tela ou janela.');
 };
 $('go').onclick=async()=>{
- if(choosing||screen)return;
+ if(choosing)return;const old=screen;
  const choice=$('audioMode').value,mode=choice==='omit'?'mix':choice;
  const ids=[...$('apps').querySelectorAll(choice==='omit'?'input:not(:checked)':'input:checked')].map(x=>Number(x.value));
  if(choice==='omit'&&!ids.length)return txt('pickError','Nenhuma fonte restante. Desmarque uma que queira enviar ou selecione Sem áudio.');
@@ -370,21 +470,127 @@ $('go').onclick=async()=>{
  const device=$('audioDevice').value;
  $('dialog').close();
  try{
-  const whole=platform==='linux'&&mode==='system';
-  const result=await capture({index:selectedIndex,mode:whole?'mix':mode,ids:whole?[-2]:ids,device,surface:mode==='tab'?'browser':'window'},()=>endCapture(),toast,captureRequest.signal,controls);
+  // With the native core, system sound comes from Rust: on Windows without the
+  // call itself, on Linux from the monitor of the default output.
+  const pick=mode==='system'&&nativeSystem()?(platform==='win32'?{mode:'exclude',ids:[-1]}:{mode:'mix',ids:[-2]}):{mode,ids};
+  let result;
+  const ended=()=>{if(result&&screen===result)endCapture()};
+  const audioChanged=()=>{
+   if(!result||screen!==result)return;
+   if(screen.audio?.readyState==='ended')screen.audio=null;
+   update();
+  };
+  result=await capture({...pick,device,surface:mode==='tab'?'browser':'window'},ended,toast,captureRequest.signal,audioChanged);
+  result.isolated=mode==='app'||mode==='mix'&&ids.every(id=>id>0)||pick.mode==='exclude'&&pick.ids[0]===-1||mode==='system'&&platform==='darwin'&&nativeSystem();
   if(closed||generation!==epoch){result.close();return}
-  screen=result;send({t:'share',on:true});update();
- }catch(e){if(generation===epoch&&!closed)toast(report(e))}finally{choosing=false;captureRequest=null;controls();$('sources').replaceChildren()}
+  // Swapping keeps the call: the new tracks replace the old ones in place.
+  if(old){
+   try{await mesh.switchScreen(result)}catch(e){result.close();throw e}
+   if(generation!==epoch||closed||old!==screen||result.track.readyState!=='live'){result.close();update();return}
+  }
+  screen=result;old?.close();if(!old){send({t:'share',on:true});cue('shareOn')};update();redraw();
+ }catch(e){if(generation===epoch&&!closed)toast(report(e))}finally{choosing=false;captureRequest=null;controls()}
 };
+// Inside the Lume window the page behaves like an app: no browser menu, zoom,
+// reload, print, find or history shortcuts.
+function appScreen(){
+ document.documentElement.classList.add('app');
+ const editable=t=>t instanceof Element&&!!t.closest('input,textarea,#messages,#link');
+ addEventListener('contextmenu',e=>{if(!editable(e.target))e.preventDefault()});
+ addEventListener('wheel',e=>{if(e.ctrlKey)e.preventDefault()},{passive:false});
+ addEventListener('dragstart',e=>{if(!editable(e.target))e.preventDefault()});
+ addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase(),mod=e.ctrlKey||e.metaKey;
+  if(['f5','f3','f7','browserback','browserforward','browserrefresh'].includes(k)||(e.altKey&&['arrowleft','arrowright','home'].includes(k))||(mod&&['r','p','f','g','u','s','o','n','t','w','j','h','d','l','+','=','-','0'].includes(k)))e.preventDefault();
+ },true);
+}
 async function init(){
- await load();$('name').value=prefs.name;
+ native=window.lume=await bridge(localKey).catch(()=>null);platform=native?.platform;
+ if(native?.shell==='window'||window.mobileLume)appScreen();
+ if(native?.openData){
+  show('openData');
+  $('openData').onclick=()=>native.openData().catch(()=>txt('profileError','Não foi possível abrir a pasta.'));
+ }
+ if(native?.browserCapture){
+  show('macHelp');
+  if(!navigator.mediaDevices?.getDisplayMedia)txt('macNote','Esta janela não oferece captura de tela. Para transmitir, abra a sala no navegador antes de entrar.');
+  $('macBrowser').onclick=async()=>{
+   try{
+    await native.browserCapture();
+    status('Continue no navegador','Deixe o Lume aberto durante a chamada. Se recebeu um convite, cole o link no navegador.');
+   }catch(e){error(e.message)}
+  };
+ }
+ loadMedia();
+ await load();updates();setupAdmin(send);await identity(localKey,()=>!!ws&&ws.readyState<2);effects(()=>!!screen?.audio&&!screen.isolated||choosing&&!screen);diagnostics(()=>mesh);$('name').value=prefs.name;
  if(!window.isSecureContext||!window.RTCPeerConnection)return status('WebRTC indisponível','Abra o aplicativo ou use um navegador compatível com WebRTC.');
- if(!/^[a-f0-9]{48}$/.test(localKey||invited||'')){
+ if(window.mobileLume){
+  show('notificationsRow');$('notifications').checked=prefs.notifications;
+  $('notifications').onchange=async()=>{
+   prefs.notifications=$('notifications').checked&&await window.mobileLume.enable().catch(()=>false);
+   $('notifications').checked=prefs.notifications;save();
+  };
+  changeRole(false);show('start');show('joinFields');show('joinTabs',false);
+  txt('title','Entrar na sala');txt('intro','Cole o convite de internet do anfitrião.');
+  window.mobileLume.onJoin(url=>{
+   if(joining||ws&&ws.readyState<2)return toast('Saia da sala para abrir outro convite.');
+   try{const target=invitation(url);if(!target.host.endsWith('.trycloudflare.com'))throw Error();$('address').value=url;txt('intro','Convite para '+target.host+'. Confirme abaixo.')}catch{error('Use um convite de internet válido.')}
+  });
+  return;
+ }
+ if(!/^(?:[a-f0-9]{48}|(?:[a-zA-Z0-9-]{1,20}\.)?[a-zA-Z0-9_-]{16})$/.test(localKey||invited||'')){
   status('Convite incompleto','Abra o link completo recebido ou inicie o Lume de novo.');return;
  }
- if(native&&localKey){
+ if(native?.interfaces&&localKey){
   for(const ip of await native.interfaces().catch(()=>[]))opt('route',ip,'Rede local · '+ip);
  }
  changeRole(!!localKey);show('start');
+ if(invited&&!localKey){
+  try{invitation(inviteUrl)}catch{return status('Convite inválido','Peça um novo link ao anfitrião.')}
+  fetch('/summary').then(r=>r.json()).then(s=>{if(s){txt('title',s.name||'Sala privada');txt('intro',s.count+' de '+s.limit+' pessoas · '+(s.locked?'Sala trancada':s.mode==='approval'?'Entrada com aprovação':'Confirme para entrar'));txt('handoffTitle',(s.name||'Sala privada')+' · Convite')}}).catch(()=>{});
+  // In a web browser the invitation hands over to the installed app. The
+  // browser room stays available for people who cannot install it.
+  if(!native&&!window.mobileLume){
+   const app='lume://join/'+encodeURIComponent(inviteUrl);
+   show('start',false);show('handoff');
+   const releases='https://github.com/TauXLord/Lume/releases';
+   // Chromium can skip a page without user interaction when going Back.
+   // An origin-scoped timestamp lets the visitor reopen the original link.
+   const marker='lume-download-until';
+   let afterDownload=!!returning;
+   try{afterDownload ||= Number(localStorage.getItem(marker))>Date.now()}catch{}
+   const rememberDownload=()=>{
+    try{localStorage.setItem(marker,String(Date.now()+15*60*1000))}catch{}
+   };
+   const flow=handoff({
+    visible:()=>!document.hidden&&document.hasFocus()&&!$('handoff').hidden,
+    open:()=>{location.href=app},
+    download:()=>{
+     // Restore the invitation on Back without putting its secret in a URL.
+     rememberDownload();
+     history.replaceState({lumeDownload:{key:invited,pin}},'',location.pathname);
+     location.assign(releases);
+    },
+    count:n=>{show('redirect',n>0);txt('seconds',String(n))}
+   });
+   $('openApp').onclick=flow.retry;
+   $('install').onclick=()=>{flow.stop();rememberDownload();window.open(releases,'_blank','noopener,noreferrer')};
+   $('cancelRedirect').onclick=flow.stop;
+   $('inBrowser').onclick=()=>{flow.stop();show('handoff',false);show('start')};
+   document.addEventListener('visibilitychange',()=>{if(document.hidden)flow.stop()});
+   window.addEventListener('blur',flow.stop);
+   window.addEventListener('pagehide',flow.stop);
+   window.addEventListener('pageshow',e=>{if(e.persisted)history.replaceState(null,'',location.pathname)});
+   if(!afterDownload)flow.start();
+   else txt('handoffText','Já instalou o Lume? Clique em Abrir no Lume para continuar.');
+  }
+ }
+ if(native?.onJoin){
+  const receive=url=>{
+   if(joining||ws&&ws.readyState<2)return toast('Saia da sala antes de abrir outro convite.');
+   try{const target=invitation(url);changeRole(false);$('address').value=url;txt('intro','Convite para '+target.host+'. Confirme a entrada abaixo.')}catch{error('Convite inválido.')}
+  };
+  native.onJoin(receive);const pending=await native.pending();if(pending)receive(pending);
+ }
 }
 init().catch(()=>status('Falha ao iniciar','Feche e abra o Lume novamente.'));

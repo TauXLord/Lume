@@ -75,52 +75,137 @@ test('interrupção tardia da permissão de tela e microfone',async()=>{
   if(win)globalThis.window=win;else delete globalThis.window;
  }
 });
+test('convites curtos, alias, protocolo e navegador',()=>{
+ const link='https://hello.trycloudflare.com/#i=Draco.abcdABCD0123-_89';
+ assert.deepEqual(invitation('lume://join/'+encodeURIComponent(link)),invitation(link));
+ assert.throws(()=>invitation('https://hello.trycloudflare.com/#i=Draco'));
+ assert.throws(()=>invitation('lume://join/'+encodeURIComponent('https://invalid.example/#i=Draco.abcdABCD0123-_89')));
+});
+test('UHD, nativa, ultrawide e limite independente',async()=>{
+ const {sizing}=await import('../web/capture.js');
+ for(const h of [480,720,1080,1440,2160,0]){
+  const p={height:h,fps:120,bitrate:14};
+  assert.equal(target(p,2).rate,14000000);
+  assert.equal(target(p,1).height,360);
+  Object.assign(prefs,p);
+  await sizing({applyConstraints:async c=>{
+   assert.equal(c.width,undefined);assert.equal(c.height?.max,h||undefined);
+   assert.equal(c.frameRate.max,120);
+  }});
+ }
+});
+import {summarize} from '../web/diagnostics.js';
+test('relatório de RTP, unidades decimais e exclusão de dados privados',()=>{
+ const video={type:'outbound-rtp',kind:'video',id:'private-track',timestamp:1,bytesSent:2000,codecId:'c',framesEncoded:50,totalEncodeTime:.25};
+ const data=new Map([['t',video],['c',{mimeType:'video/VP9'}],['pair',{type:'candidate-pair',nominated:true,state:'succeeded',localCandidateId:'secret',currentRoundTripTime:.125}],['secret',{address:'192.0.2.5',candidateType:'relay'}]]);
+ const first=summarize(data);
+ assert.equal(first.report.up.Mbps,undefined);
+ video.timestamp+=2000;video.bytesSent+=2000000;
+ const {report}=summarize(data,first.samples);
+ assert.equal(report.tracks[0].Mbps,8);assert.equal(report.tracks[0].MBps,1);
+ assert.equal(report.tracks[0].encodeMs,5);assert.equal(report.route,'TURN');assert.equal(report.rttMs,125);
+ assert.doesNotMatch(JSON.stringify(report),/private-track|secret|192\.0\.2/);
+});
 
-import {createRequire} from 'node:module';
-import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
-
-if(process.platform==='darwin'){
- test('sessões e fluxo PCM no macOS via ponte nativa',async()=>{
-  const req=createRequire(import.meta.url);
-  const streams=req('../desktop/streams.cjs');
-  const dir=mkdtempSync(join(tmpdir(),'lume-streams-'));
-  const mock=join(dir,'mock-lume');
-  writeFileSync(mock,`#!${process.execPath}
-const [,,mode,pid]=process.argv;
-if(mode==='--sessions'){
- console.log(JSON.stringify([
-  {id:0,label:'Kernel • PID 0'},
-  {id:${process.pid},label:'App • PID ${process.pid}'},
-  {id:101,label:'Lume • PID 101'},
-  {id:102,label:'Electron • PID 102'},
-  {id:103,label:'Lume Helper • PID 103'},
-  {id:201,label:'Google Chrome • PID 201'},
-  {id:202,label:'Discord • PID 202'},
-  {id:203,label:'Volume • PID 203'}
- ]));
-}else if((mode==='--include'||mode==='--exclude')&&pid==='201'){
- process.stdout.write(Buffer.alloc(12,1));
- process.stdout.write(Buffer.alloc(12,2));
+import {handoff} from '../web/handoff.js';
+function simulate(){
+ let visible=true,queued,events=[];
+ const flow=handoff({visible:()=>visible,open:()=>events.push('open'),download:()=>events.push('download'),
+  count:n=>{if(n)events.push(n)},schedule:fn=>{queued=fn;return 1},cancel:()=>queued=null});
+ flow.start();
+ return {...flow,events,hide:()=>visible=false,step:()=>queued?.(),finish:()=>{for(let i=0;i<10;i++)queued?.()}};
 }
-`,{mode:0o755});
-  try{
-   const list=await streams.sessions(mock);
-   assert.deepEqual(list,[
-    {id:201,label:'Google Chrome • PID 201'},
-    {id:202,label:'Discord • PID 202'},
-    {id:203,label:'Volume • PID 203'}
-   ]);
-   for(const excluded of [false,true]){
-    const chunks=[];
-    await new Promise(resolve=>{
-     streams.open(mock,{id:201},excluded,(id,buf)=>{chunks.push([id,buf.length])},id=>{assert.equal(id,201);resolve()});
-    });
-    assert.deepEqual(chunks,[[201,8],[201,16]]);
-   }
-  }finally{
-   rmSync(dir,{recursive:true,force:true});
-  }
+test('convite aguarda seis segundos e encaminha para downloads uma vez',()=>{
+ const flow=simulate();flow.finish();
+ assert.deepEqual(flow.events,[6,'open',5,4,3,2,1,'download']);
+});
+test('convite respeita abertura do app, cancelamento, nova tentativa e entrada web',()=>{
+ for(const action of ['hide','stop','retry']){
+  const flow=simulate();flow.step();flow[action]();flow.finish();
+  assert.equal(flow.events.includes('download'),false);
+ }
+ const web=simulate();web.stop();web.finish();assert.deepEqual(web.events,[]);
+});
+
+import {Mesh} from '../web/rtc.js';
+import {mix} from '../web/audio.js';
+import {load} from '../web/settings.js';
+
+test('a segunda queda de conexão também agenda recuperação',t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const restore=globals({
+  MediaStream:class {getTracks(){return []}},
+  RTCPeerConnection:class {close(){}},
+  document:{body:{append(){}},createElement(){return {pause(){},remove(){}}}}
  });
+ try{
+  const sent=[],mesh=new Mesh(1,[],m=>sent.push(m),()=>{},()=>{},()=>{});
+  const p=mesh.connect(0);
+  const change=state=>{p.pc.connectionState=state;p.pc.onconnectionstatechange()};
+  change('disconnected');change('connected');
+  t.mock.timers.tick(6000);assert.equal(sent.length,0);
+  change('disconnected');t.mock.timers.tick(6000);
+  assert.equal(sent.length,1);assert.equal(sent[0].t,'retry');
+  mesh.close();t.mock.timers.tick(60000);assert.equal(sent.length,1);
+ }finally{restore()}
+});
+
+function globals(values){
+ const before=Object.getOwnPropertyDescriptors(globalThis);
+ for(const [key,value] of Object.entries(values))Object.defineProperty(globalThis,key,{value,configurable:true,writable:true});
+ return ()=>{for(const key of Object.keys(values))if(before[key])Object.defineProperty(globalThis,key,before[key]);else delete globalThis[key]};
 }
+
+test('perder uma fonte preserva a outra e libera a mistura só no final',async()=>{
+ let packet,closed=0;
+ const track={readyState:'live',stop(){this.readyState='ended'}};
+ const remaining=[];
+ const restore=globals({
+  lume:{pcm:(_,f)=>{packet=f},audio:async()=>{},stopMix:async()=>{closed++}},
+  AudioContext:class{
+   audioWorklet={addModule:async()=>{}};
+   async resume(){} async close(){}
+   createMediaStreamDestination(){return {stream:{getTracks:()=>[track],getAudioTracks:()=>[track]}}}
+  },
+  AudioWorkletNode:class {connect(){}disconnect(){}}
+ });
+ try{
+  const group=await mix([19,42],'mix',n=>remaining.push(n));
+  packet(19,null);packet(19,null);
+  assert.equal(group.track.readyState,'live');assert.equal(closed,0);
+  packet(42,null);
+  assert.equal(group.track.readyState,'ended');group.close();
+  assert.equal(closed,1);assert.deepEqual(remaining,[1,0]);
+ }finally{restore()}
+});
+
+test('preferências antigas incompletas conservam perfil, volume e 24 FPS',async()=>{
+ const previous=structuredClone(prefs);
+ const restore=globals({window:{lume:{prefs:true,load:async()=>({
+  name:'Ana',fps:24,people:{'@bia':{voice:30},'@bad':null},sounds:[],gain:999
+ })}}});
+ try{
+  await load();
+  assert.equal(prefs.name,'Ana');assert.equal(prefs.fps,24);
+  assert.equal(person('bia').voice,30);assert.equal(person('bia').stream,100);
+  assert.equal(person('bad').stream,100);assert.equal(prefs.gain,180);
+  assert.deepEqual(prefs.sounds,{});
+ }finally{restore();Object.assign(prefs,previous)}
+});
+
+test('falha em um dos espectadores reverte tela e som de todos',async()=>{
+ const mesh=new Mesh(0,[],()=>{},()=>{},()=>{},()=>{});
+ const original={readyState:'live'},audio={},next={track:{readyState:'live'},audio:{}};
+ mesh.tracks=[original,null,audio,null];
+ for(const id of [1,2]){
+  mesh.outbound.set(id,2);mesh.peers.set(id,{id,serial:Promise.resolve()});
+ }
+ mesh.apply=async p=>{
+  if(p.id===2&&mesh.tracks[0]===next.track)throw Error('substituição recusada');
+  p.current=mesh.tracks.slice();
+ };
+ await assert.rejects(mesh.switchScreen(next));
+ for(const p of mesh.peers.values()){
+  assert.equal(p.current[0],original);assert.equal(p.current[2],audio);
+ }
+});

@@ -1,8 +1,9 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
+<meta name="referrer" content="no-referrer">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Lume • Tela e voz</title><link rel="icon" href="/lume.svg" type="image/svg+xml"><link rel="stylesheet" href="/lume.css">
+<title>Lume • Tela e voz</title><link rel="icon" href="/lume.png" type="image/png"><link rel="stylesheet" href="/lume.css">
 <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -51,7 +52,13 @@
 </symbol><symbol id="i-video" viewBox="0 0 24 24">
   <path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" />
   <rect x="2" y="6" width="14" height="12" rx="2" />
-</symbol><symbol id="i-layout-grid" viewBox="0 0 24 24">
+</symbol><symbol id="i-switch" viewBox="0 0 24 24"><path d="M3 7h17l-4-4m5 14H4l4 4M20 7l-4 4M4 17l4-4"/></symbol>
+<symbol id="i-update" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+<symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6M10 7v6"/></symbol>
+<symbol id="i-center" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+<symbol id="i-layout-grid" viewBox="0 0 24 24">
   <rect width="7" height="7" x="3" y="3" rx="1" />
   <rect width="7" height="7" x="14" y="3" rx="1" />
   <rect width="7" height="7" x="14" y="14" rx="1" />
@@ -171,12 +178,14 @@
   <path d="M13 5v2" />
   <path d="M13 17v2" />
   <path d="M13 11v2" />
-</symbol></svg>
+</symbol><symbol id="i-phone" viewBox="0 0 24 24"><path d="M6 2h12v20H6z M11 19h2"/></symbol><symbol id="i-tablet" viewBox="0 0 24 24"><path d="M4 2h16v20H4z M11 19h2"/></symbol><symbol id="i-browser" viewBox="0 0 24 24"><path d="M2 4h20v16H2z M2 9h20 M6 6h1"/></symbol><symbol id="i-desktop" viewBox="0 0 24 24"><path d="M2 3h20v14H2z M12 17v4 M6 21h12"/></symbol><symbol id="i-multiple" viewBox="0 0 24 24"><path d="M12 17H2V4h17v4 M15 10h7v12h-7z M6 21h5"/></symbol><symbol id="i-laptop" viewBox="0 0 24 24"><path d="M4 4h16v13H4z M2 20h20"/></symbol><symbol id="i-camera" viewBox="0 0 24 24"><path d="M2 5h13v14H2z M15 10l7-4v12l-7-4"/></symbol></svg>
 <header>
- <div class="brand"><img width="36" height="36" src="/lume.svg" alt="">Lume</div>
- <div id="roominfo" class="row" hidden><span class="tag" id="mode"></span><span id="timer"></span></div>
+ <div class="brand"><img width="36" height="36" src="/lume.png" alt="">Lume</div>
+ <div id="roominfo" class="row" hidden><img id="roomIcon" width="32" height="32" hidden alt=""><span class="tag" id="mode"></span><span id="timer"></span></div>
  <div class="grow"></div>
+ <button class="icon" id="versions" hidden title="Atualizações" aria-label="Atualizações"><svg class="ico"><use href="#i-update"/></svg></button>
  <button class="flat" id="help" title="Ajuda"><svg class="ico" aria-hidden="true"><use href="#i-circle-help"/></svg><span>Ajuda</span></button>
+
  <button class="flat" id="profile" title="Meu perfil"><svg class="ico" aria-hidden="true"><use href="#i-circle-user-round"/></svg><span>Meu perfil</span></button>
  <button class="primary small" id="invite" hidden><svg class="ico" aria-hidden="true"><use href="#i-user-plus"/></svg>Convidar</button>
 </header>
@@ -197,8 +206,25 @@
     </div>
     <div id="joinFields" hidden><label for="address">Link ou código de convite</label><input id="address" autocomplete="off" placeholder="Cole o convite completo" maxlength="420"></div>
     <button type="submit" id="online" class="primary full"><svg class="ico" aria-hidden="true"><use href="#i-monitor-up"/></svg><span id="action">Criar sala</span></button>
+    <div id="macHelp" hidden>
+     <p class="fine" id="macNote">Problemas ao compartilhar no Mac? Use o navegador com o Lume aberto.</p>
+     <button type="button" class="link" id="macBrowser">Abrir sala no navegador</button>
+    </div>
     <p class="fine" id="explain"></p><p role="alert" id="error" hidden></p>
    </form>
+   <div id="handoff" hidden>
+    <span class="eyebrow"><svg class="ico" aria-hidden="true"><use href="#i-lock-keyhole"/></svg> CONVITE</span>
+    <h1 id="handoffTitle">Convite para a sala</h1>
+    <p id="handoffText">Se o navegador pedir permissão, escolha abrir o Lume.</p>
+    <button type="button" class="primary full" id="openApp"><svg class="ico" aria-hidden="true"><use href="#i-monitor-up"/></svg>Abrir no Lume</button>
+    <button type="button" class="secondary full" id="install">Baixar pelo GitHub</button>
+    <p class="fine" id="redirect" hidden>Se o app não abrir, o GitHub abrirá em <span id="seconds"></span>&nbsp;s. <button type="button" class="link" id="cancelRedirect">Cancelar redirecionamento</button></p>
+    <p class="fine">Após instalar, abra novamente o link do convite.</p>
+    <div class="webOption">
+     <button type="button" class="link" id="inBrowser" aria-describedby="webNotice">Continuar na web</button>
+     <p class="fine" id="webNotice">No navegador, a transmissão pode ter desempenho menor e menos opções de áudio. O aplicativo Lume usa Rust e recursos nativos do sistema para compartilhar tela e som.</p>
+    </div>
+   </div>
    <div id="status" hidden>
     <span class="eyebrow"><svg class="ico" aria-hidden="true"><use href="#i-lock-keyhole"/></svg> LUME</span><h1 id="headline"></h1><p id="reason"></p><strong id="pin" hidden></strong>
     <button class="secondary full" id="cancel" hidden>Cancelar pedido</button><button class="primary full" id="restart" hidden>Voltar ao início</button>
@@ -206,7 +232,7 @@
    <noscript>Ative o JavaScript para usar o Lume.</noscript>
   </div>
  </section>
- <div class="note"><svg class="ico" aria-hidden="true"><use href="#i-shield-check"/></svg> Sem cadastro. Sem gravação pelo Lume.</div>
+ <div class="note"><svg class="ico" aria-hidden="true"><use href="#i-shield-check"/></svg> Sem cadastro. O Lume não grava a chamada.</div>
 </main>
 <main id="room" hidden>
  <div class="stageColumn">
@@ -222,6 +248,8 @@
    <button id="mic" class="icon" title="Ligar microfone"><svg class="ico" aria-hidden="true"><use href="#i-mic-off"/></svg></button>
    <button id="sound" class="icon" title="Silenciar a sala"><svg class="ico" aria-hidden="true"><use href="#i-volume-2"/></svg></button>
    <button id="share" class="primary"><svg class="ico" aria-hidden="true"><use href="#i-monitor-up"/></svg><span>Compartilhar tela</span></button>
+   <button id="swap" class="icon" title="Trocar fonte" hidden><svg class="ico"><use href="#i-switch"/></svg></button>
+   <button id="camera" class="icon" title="Configurar câmera"><svg class="ico"><use href="#i-camera"/></svg></button>
    <button id="options" class="icon" title="Áudio e desempenho"><svg class="ico" aria-hidden="true"><use href="#i-sliders-horizontal"/></svg></button>
    <button id="leave" class="icon danger" title="Sair da sala"><svg class="ico" aria-hidden="true"><use href="#i-phone-off"/></svg></button>
   </div>
@@ -233,7 +261,7 @@
   </div>
   <section id="people">
    <div class="scroll"><div id="queue" hidden></div><div id="roster"></div></div>
-   <div class="bottom" id="hostTools"><button id="lock" class="secondary full"><svg class="ico" aria-hidden="true"><use href="#i-lock-keyhole"/></svg>Trancar sala</button></div>
+   <div class="bottom" id="hostTools"><button id="manage" class="secondary full">Gerenciar sala</button><button id="lock" class="secondary full"><svg class="ico" aria-hidden="true"><use href="#i-lock-keyhole"/></svg>Trancar sala</button></div>
   </section>
   <section id="chat" hidden>
    <div class="scroll" id="messages" aria-live="polite"><p id="noMessages">As mensagens ficam nesta sala enquanto você estiver aqui.</p></div>
@@ -243,30 +271,122 @@
 </main>
 <dialog id="dialog">
  <button class="icon x" id="close" title="Fechar"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
+ <section id="details" hidden></section>
+ <section id="administration" hidden>
+  <h2>Gerenciar sala</h2>
+  <label for="roomName">Nome</label><input id="roomName" maxlength="26">
+  <label for="roomPhoto">Imagem</label><input id="roomPhoto" type="file" accept="image/png,image/jpeg,image/webp">
+  <label for="roomLimit">Participantes</label><input id="roomLimit" type="number" min="2">
+  <label for="roomMode">Entrada</label><select id="roomMode">
+   <option value="approval">Aprovação manual</option><option value="friends">Amigos do anfitrião entram direto</option>
+   <option value="auto">Automática com link válido</option><option value="invite">Convite e conta obrigatórios</option>
+   <option value="restricted">Somente contas com cargo atribuído</option>
+  </select>
+  <p class="fine">A alteração cancela os pedidos pendentes. Atribua cargos pelo perfil das pessoas.</p>
+  <p id="adminError"></p><button id="roomSave" class="primary full">Salvar alterações</button><div id="banned"></div>
+ </section>
  <section id="invitePanel" hidden>
   <h2>Convide seus amigos</h2>
   <p id="inviteText"></p>
   <input id="link" readonly aria-label="Link de convite">
   <button class="primary full" id="copy"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg>Copiar convite</button>
   <button class="secondary full" id="code"><svg class="ico" aria-hidden="true"><use href="#i-ticket"/></svg>Copiar código para o app</button>
+  <details><summary>Personalizar e limitar</summary>
+   <label for="alias">Apelido opcional</label><input id="alias" maxlength="20" placeholder="Draco">
+   <div class="duo"><div><label for="minutes">Minutos</label><input type="number" id="minutes" min="0" value="60"></div>
+   <div><label for="uses">Usos</label><input type="number" id="uses" min="0" value="1"></div></div>
+   <p class="fine">Zero remove o limite durante esta sala.</p><button class="secondary full" id="newInvite">Substituir convite</button>
+  </details>
   <button class="flat full" id="rotate"><svg class="ico" aria-hidden="true"><use href="#i-refresh-cw"/></svg>Gerar novo convite</button>
   <p class="fine">O novo convite invalida o link e o código anteriores e cancela os pedidos pendentes. Mantenha o convite em sigilo.</p>
  </section>
+ <section id="identity" hidden>
+  <h2>Conta e amigos</h2><p id="serverLabel" class="fine"></p>
+  <div id="loginPanel">
+   <label for="loginUser">Usuário</label><input id="loginUser" maxlength="22" autocomplete="username">
+   <label for="loginPassword">Senha · mínimo de 10 caracteres</label><input type="password" id="loginPassword" maxlength="128" autocomplete="current-password">
+   <label id="rememberRow" class="check"><input type="checkbox" id="remember"> Entrar automaticamente neste aparelho</label>
+   <div class="row"><button class="primary full" id="login">Entrar</button></div>
+   <details><summary>Recuperar acesso</summary><p>Preencha usuário e nova senha acima e cole sua chave de recuperação.</p>
+    <input type="password" id="recovery" autocomplete="off" aria-label="Chave de recuperação"><button id="recover" class="secondary full">Trocar senha e revogar sessões</button></details>
+  </div>
+  <div id="accountPanel" hidden>
+   <h3 id="accountName"></h3><input id="myID" aria-label="ID público" readonly>
+   <h3>Amigos</h3><p class="fine">Adicione pessoas do mesmo servidor de contas.</p>
+   <div class="row"><input id="otherID" placeholder="ID público" aria-label="ID de amigo"><button class="secondary" id="addFriend">Adicionar</button></div><div id="contacts"></div>
+   <h3>Sessões ativas</h3><div id="sessions"></div>
+   <button class="secondary full" id="logout">Sair da conta</button>
+   <details><summary>Excluir conta</summary><input id="deletePassword" type="password" placeholder="Senha atual" aria-label="Senha para excluir conta"><button class="danger full" id="deleteAccount">Excluir definitivamente</button></details>
+  </div>
+  <p role="alert" id="loginError"></p>
+ </section>
  <section id="account" hidden>
   <h2>Meu perfil</h2>
+  <p class="fine">Seu perfil fica salvo neste aparelho.</p>
   <div class="row photo"><div id="picture"></div><div><label for="image">Foto de perfil</label><input id="image" type="file" accept="image/jpeg,image/webp,image/png"><button class="flat" id="clear">Remover foto</button></div></div>
-  <label for="username">Usuário</label><input id="username" maxlength="22" autocomplete="off" placeholder="Ex. ana_01">
+  <label for="username">Apelido opcional</label><input id="username" maxlength="22" autocomplete="off" placeholder="Ex. ana_01">
   <label for="display">Nome de exibição</label><input id="display" maxlength="26">
   <label for="presence">Disponibilidade</label><select id="presence"><option value="online">Disponível</option><option value="away">Ausente</option><option value="busy">Ocupado</option></select>
   <label for="note">Status</label><input id="note" maxlength="80" placeholder="O que está fazendo?">
-  <p class="fine">Seu perfil fica neste dispositivo e aparece para os membros aprovados. Os nomes não são identidades verificadas.</p>
+  <label for="bio">Biografia</label><input id="bio" maxlength="240">
+  <label class="check"><input type="checkbox" id="private"> Ocultar foto, status e biografia</label>
+  <label class="check"><input type="checkbox" id="hideDevice"> Ocultar dispositivo</label>
+  <p class="fine">O nome de exibição não comprova identidade.</p>
   <p id="profileError" role="alert"></p><button id="saveProfile" class="primary full">Salvar perfil</button>
+  <button type="button" id="access" class="flat full" hidden>Acessar conta antiga</button>
+  <button type="button" id="openData" class="flat full" hidden>Abrir pasta do Lume</button>
+ </section>
+ <section id="videoSetup" hidden>
+  <h2>Câmera</h2>
+  <video class="webcam" id="preview" playsinline muted autoplay hidden></video>
+  <label for="videoInput">Dispositivo físico ou virtual</label><select id="videoInput"></select>
+  <div class="duo">
+   <div><label for="cameraHeight">Altura</label><select id="cameraHeight"><option>480</option><option>720</option><option>1080</option><option>1440</option><option>2160</option></select></div>
+   <div><label for="cameraFPS">FPS</label><select id="cameraFPS"><option>15</option><option>30</option><option>60</option></select></div>
+  </div>
+  <label class="check"><input id="mirror" type="checkbox"> Espelhar apenas a prévia</label>
+  <p id="videoError" role="alert"></p>
+  <button class="secondary full" id="testVideo">Ver prévia</button>
+  <button class="primary full" id="publishVideo" disabled>Enviar vídeo à sala</button>
+  <button class="danger full" id="stopVideo">Desligar câmera</button>
+ </section>
+ <section id="updatePanel" hidden>
+  <h2>Atualizações</h2>
+  <div class="buildCard">
+   <div><span class="fine">Instalada neste aparelho</span><strong id="installedVersion"></strong></div>
+   <div id="targetBox" hidden><span class="fine">Nova versão</span><strong id="targetVersion"></strong></div>
+  </div>
+  <p id="updateStatus" role="status" aria-live="polite">Aguardando verificação…</p>
+  <progress id="downloadProgress" aria-label="Download" max="100" hidden></progress>
+  <details id="news" hidden><summary>O que mudou</summary><pre id="changes"></pre></details>
+  <label class="check"><input type="checkbox" id="automatic"> Baixar a versão mais recente automaticamente</label>
+  <p class="fine">Inclui versões de teste. O Lume verifica a assinatura e pede sua confirmação fora da chamada. A nova versão substitui a anterior.</p>
+  <button id="download" class="primary full" hidden>Baixar atualização</button>
+  <button id="installUpdate" class="primary full" hidden>Instalar e reiniciar</button>
+  <button id="checkNow" class="secondary full">Verificar agora</button>
+ </section>
+ <section id="sounds" hidden>
+  <h2>Efeitos sonoros</h2><p class="fine">Os alertas ficam em silêncio em Não Perturbe e ao compartilhar áudio.</p>
+  <label class="check"><input type="checkbox" id="allSounds"> Ativar efeitos</label>
+  <div id="cueList"></div>
+  <button id="resetSounds" class="secondary full">Restaurar padrões</button><button id="soundBack" class="primary full">Voltar</button>
+ </section>
+ <section id="diagnosis" hidden>
+  <h2>Diagnóstico</h2><h3 id="throughput"></h3><canvas id="history" width="480" height="100" aria-label="Histórico de tráfego"></canvas>
+  <p class="fine">Upload em verde e download em azul. Até dois minutos de mídia RTP. Valores ausentes não foram medidos.</p>
+  <div id="peerMetrics"></div><button id="copyReport" class="secondary full">Copiar relatório sem identificadores pessoais</button>
+  <details><summary>Dados técnicos e avisos</summary><pre id="rawStats"></pre></details>
  </section>
  <section id="settings" hidden>
   <h2>Áudio e desempenho</h2>
+  <div class="row"><button class="secondary full" id="effects">Sons</button><button class="secondary full" id="diagnose">Diagnóstico</button></div>
+  <label id="notificationsRow" class="check" hidden><input type="checkbox" id="notifications"> Notificar mensagens em segundo plano</label>
+  <label for="motion">Animações</label><select id="motion"><option value="full">Completas</option><option value="reduced">Reduzidas</option><option value="none">Desativadas</option></select>
   <label for="preset">Perfil de desempenho</label><select id="preset"><option value="eco">Econômico</option><option value="balance">Equilibrado</option><option value="high">Alta qualidade</option></select>
-  <div class="duo"><div><label for="resolution">Resolução</label><select id="resolution"><option>480</option><option>720</option><option>1080</option></select></div>
-  <div><label for="fps">Quadros por segundo</label><select id="fps"><option>15</option><option>24</option><option>30</option><option>60</option></select></div></div>
+  <div class="duo"><div><label for="resolution">Resolução</label><select id="resolution"><option>480</option><option>720</option><option>1080</option><option>1440</option><option>2160</option><option value="0">Nativa</option></select></div>
+  <div><label for="fps">Quadros por segundo</label><select id="fps"><option>15</option><option>24</option><option>30</option><option>60</option><option value="120">120 · experimental</option></select></div></div>
+  <label for="bitrate">Teto por espectador em Mbps · 0 para automático</label><input type="number" min="0" max="100" id="bitrate">
+  <label class="check"><input type="checkbox" id="lowData"> Receber telas em qualidade reduzida</label>
   <p class="fine">São limites de captura. A taxa real depende da fonte, da rede e do equipamento. As prévias usam até 360p e 15 fps.</p>
   <h3>Volume local</h3><div id="masters"></div>
   <label for="input">Microfone</label><select id="input"></select>
@@ -278,19 +398,23 @@
   <button id="save" class="primary full">Concluir</button>
  </section>
  <section id="picker" hidden>
-  <h2>Compartilhar tela</h2>
-  <p id="pickText"></p><div id="sources"></div>
-  <label for="audioMode">Áudio da transmissão</label><select id="audioMode"></select>
-  <select id="audioDevice" aria-label="Entrada dedicada" hidden></select>
-  <div id="apps" hidden></div>
+  <h2 id="shareHeading">Compartilhar tela</h2>
+  <p id="pickText"></p>
+  <p class="soundLabel" id="audioLabel">O que vão ouvir?</p>
+  <div id="soundChoices" role="group" aria-labelledby="audioLabel"></div>
+  <div id="moreAudio"><label for="audioMode">Mais opções de áudio</label><select id="audioMode"></select></div>
   <p class="fine" id="soundInfo"></p>
+  <select id="audioDevice" aria-label="Entrada dedicada" hidden></select>
+  <div id="appFilter" hidden><input type="search" id="findApp" placeholder="Buscar aplicativo" aria-label="Buscar aplicativo"><button class="secondary small" id="scanAudio">Recarregar</button></div>
+  <div id="apps" hidden></div>
+  <p id="audioCount" class="fine" aria-live="polite" hidden></p>
   <p id="pickError" role="alert"></p>
-  <button id="go" class="primary full"><svg class="ico" aria-hidden="true"><use href="#i-monitor-up"/></svg>Iniciar transmissão</button>
+  <button id="go" class="primary full"><svg class="ico" aria-hidden="true"><use href="#i-monitor-up"/></svg><span id="shareAction">Iniciar transmissão</span></button>
  </section>
  <section id="info" hidden>
   <h2>Como usar o Lume</h2>
   <h3>Convites privados</h3><p>Escolha Internet para criar um link temporário da Cloudflare. Compare os seis dígitos com seu amigo por mensagem antes de aceitar. No teste local, use outra aba do computador.</p>
-  <h3>Rede local</h3><p>Com o aplicativo instalado nos dois computadores, escolha um endereço da sua rede e compartilhe o código em particular. Ambos precisam alcançar o mesmo endereço.</p>
+  <p id="nativeHelp" hidden></p><h3>Rede local</h3><p id="networkHelp">Com o aplicativo instalado nos dois computadores, escolha um endereço da sua rede e compartilhe o código em particular. Ambos precisam alcançar o mesmo endereço.</p>
   <h3>Telas e som</h3><p>Clique em Assistir ao lado de quem está transmitindo. Destaque uma tela para priorizá-la. Use o botão de microfone para falar. Compartilhar áudio do sistema pode incluir a conversa.</p>
   <h3>Privacidade</h3><p>O túnel online processa sinalização e chat. A mídia usa WebRTC com criptografia. Participantes podem ver seu IP ou gravar por conta própria. Redes restritas podem precisar de um servidor TURN.</p>
   <button class="secondary full" id="understood">Entendi</button>

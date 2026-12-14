@@ -40,7 +40,11 @@ export function avatar(u){
  const a=el('div','avatar');
  if(u.avatar){const img=el('img');img.src=u.avatar;img.alt='';a.append(img)}
  else a.textContent=[...u.name][0]?.toUpperCase()||'L';
- const d=el('i',u.status||'online');d.title={away:'Ausente',busy:'Ocupado',online:'Disponível'}[u.status||'online'];a.append(d);return a;
+ const d=el('i',u.status||'online');d.title={away:'Ausente',busy:'Ocupado',online:'Disponível'}[u.status||'online'];if(u.device&&u.device!=='unknown'){
+  d.append(icon(u.device));d.title+=' · '+({phone:'Celular',tablet:'Tablet',desktop:'Computador',browser:'Navegador',multiple:'Vários aparelhos',laptop:'Notebook'}[u.device]||'');
+ }
+ if(u.active===false)d.className='offline';
+ a.append(d);return a;
 }
 export function range(label,target,key,change,max=100){
  const row=el('label','range'),bar=el('input'),number=el('span');
@@ -61,7 +65,7 @@ export function volumeControl(u,kind,mesh){
  update();
  r.append(mute,range((voice?'Voz de ':'Som de ')+u.name,p,kind,()=>mesh.mixAll()));return r;
 }
-export function people({users,me,mesh,host,requestView,remove,send}){
+export function people({users,me,mesh,host,inspect,requestView,remove,send}){
  const list=$('roster');list.replaceChildren();
  for(const u of users){
   const card=el('div','member');card.dataset.uid=u.id;
@@ -70,10 +74,18 @@ export function people({users,me,mesh,host,requestView,remove,send}){
   const line=[u.id===0?'Anfitrião':'',u.user?'@'+u.user:'',u.note].filter(Boolean);
   who.append(el('strong','',u.name+(self?' (você)':'')),el('small','',!u.active?'Reconectando…':line.join(' · ')||'Na sala'));
   row.append(avatar(u),who,icon(u.mic?'mic':'mic-off',u.mic));
+  for(const hit of [row.firstChild,who]){
+   hit.tabIndex=0;hit.setAttribute('role','button');hit.onclick=()=>inspect(u);hit.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')hit.click()};
+  }
   if(u.screen)row.append(icon('monitor-up',true));
-  if(host&&!self)row.append(button('user-minus','Remover '+u.name,()=>remove(u)));
+  if(host&&!self&&u.id!==0&&users.find(p=>p.id===me)?.role>u.role)row.append(button('user-minus','Remover '+u.name,()=>remove(u)));
   card.append(row);
-  if(!self&&u.active){
+  if(u.camera&&u.active&&!mesh.chatOnly){
+   const cam=el('video','webcam');cam.autoplay=true;cam.playsInline=true;cam.muted=true;
+   cam.srcObject=self&&mesh.tracks[3]?new MediaStream([mesh.tracks[3]]):peer?.camera||null;
+   cam.classList.toggle('mirror',self&&prefs.mirror);card.append(cam);
+  }
+  if(!self&&u.active&&!mesh.chatOnly){
    const bar=el('div','mixbar'),meter=el('small','signal');
    bar.append(volumeControl(u,'voice',mesh),meter);
    if(peer?.status==='failed')bar.append(button('refresh-cw','Reconectar',()=>send({t:'retry',to:u.id})));
@@ -96,6 +108,49 @@ export function levels(mesh,me,talking){
   span.title=quality(stats);
  }
 }
+// Local viewport only. Each live track and its subscription stay unchanged.
+function viewport(node,video,caption){
+ let scale=1,x=0,y=0,drag;
+ const controls=el('div','zoomControls'),level=el('output','zoomLevel','100%');
+ const bounds=(n,max)=>Math.max(-max,Math.min(max,n));
+ function paint(){
+  const w=node.clientWidth,h=node.clientHeight;
+  const fit=video.videoWidth?Math.min(w/video.videoWidth,h/video.videoHeight):1;
+  x=bounds(x,Math.max(0,((video.videoWidth||w)*fit*scale-w)/2));
+  y=bounds(y,Math.max(0,((video.videoHeight||h)*fit*scale-h)/2));
+  video.style.transform='translate('+x+'px,'+y+'px) scale('+scale+')';
+  node.classList.toggle('magnified',scale>1);
+  level.textContent=Math.round(scale*100)+'%';
+  smaller.disabled=scale<=.5;larger.disabled=scale>=3;
+ }
+ function resize(value){scale=Math.min(3,Math.max(.5,value));paint()}
+ const smaller=button('minus','Diminuir visualização',()=>resize(scale-.25));
+ const larger=button('plus','Ampliar visualização',()=>resize(scale+.25));
+ const center=button('center','Centralizar',()=>{x=0;y=0;paint()});
+ const reset=el('button','zoomReset','Ajustar');
+ reset.onclick=()=>resize(1);
+ controls.hidden=true;
+ controls.append(smaller,level,larger,center,reset);
+ const toggle=button('zoom','Ajustar visualização',()=>{
+  controls.hidden=!controls.hidden;toggle.setAttribute('aria-expanded',!controls.hidden);paint();
+ });
+ toggle.setAttribute('aria-expanded','false');
+ caption.append(toggle);node.append(controls);
+ video.onpointerdown=e=>{
+  if(scale<=1||e.button!==0)return;
+  drag={id:e.pointerId,x:e.clientX-x,y:e.clientY-y};
+  video.setPointerCapture(e.pointerId);
+ };
+ video.onpointermove=e=>{
+  if(drag?.id!==e.pointerId)return;
+  x=e.clientX-drag.x;y=e.clientY-drag.y;paint();
+ };
+ video.onlostpointercapture=()=>drag=null;
+ video.onresize=paint;
+ const observer=new ResizeObserver(paint);
+ observer.observe(node);
+ return ()=>observer.disconnect();
+}
 export class Grid{
  constructor(callbacks){Object.assign(this,callbacks);this.tiles=new Map();this.focus=null;
  this.observer=new IntersectionObserver(entries=>{
@@ -111,7 +166,7 @@ export class Grid{
  }
  drop(id){
   const t=this.tiles.get(id);if(!t)return;
-  this.observer.unobserve(t.node);t.video.pause();t.video.srcObject=null;t.node.remove();this.tiles.delete(id);
+  t.dispose();this.observer.unobserve(t.node);t.video.pause();t.video.srcObject=null;t.node.remove();this.tiles.delete(id);
   if(this.focus===id)this.focus=null;
  }
  add(u){
@@ -130,13 +185,14 @@ export class Grid{
    }));
    video.onenterpictureinpicture=()=>this.update();video.onleavepictureinpicture=()=>this.update();
   }
+  const dispose=viewport(node,video,caption);
   caption.append(full);
   if(id!==this.me)caption.append(button('x','Parar de assistir',()=>this.watch(id,false)));
   bottom.append(stats);
   if(id!==this.me)bottom.append(volumeControl(u,'stream',this.mesh));
   if(id!==this.me&&this.me===0)bottom.append(button('monitor-stop','Encerrar a transmissão de '+u.name,()=>this.stopOther(u),'danger'));
   node.append(video,wait,caption,bottom);
-  const tile={id,node,video,caption,stats,name,wait,pin,visible:true,stream:null};
+  const tile={id,dispose,node,video,caption,stats,name,wait,pin,visible:true,stream:null};
   this.tiles.set(id,tile);$('grid').append(node);this.observer.observe(node);
   return tile;
  }
@@ -167,6 +223,7 @@ export class Grid{
    if(t.id===this.me)continue;
    let level=visible?(t===primary||document.pictureInPictureElement===t.video?2:1):0;
    if(visible&&prefs.performance==='high'&&active.length===2&&this.focus==null)level=2;
+   if(prefs.lowData&&level)level=1;
    if(t.request!==level){t.request=level;this.send({t:'watch',to:t.id,level})}
   }
  }
