@@ -32,9 +32,16 @@ try{
  assert.equal(await a.inputValue('#name'),'Ana');
  await a.selectOption('#route','local');await a.click('#action');
  await a.waitForSelector('#room:not([hidden])');
- await a.waitForFunction(()=>true);
+ await a.click('#options');
+ await a.locator('#masters input').first().evaluate(input=>{
+  input.value='65';input.dispatchEvent(new Event('input'));
+ });
+ await a.selectOption('#fps','24');
+ await a.click('#close');
  await new Promise(r=>setTimeout(r,600));
  assert.equal(JSON.parse(readFileSync(join(home,'Lume','ajustes-v2.json'),'utf8')).name,'Ana');
+ const saved=JSON.parse(readFileSync(join(home,'Lume','ajustes-v2.json'),'utf8'));
+ assert.equal(saved.calls,65);assert.equal(saved.fps,24);
  console.log('OK • página conectada ao núcleo, preferências salvas pelo Rust');
 
  await a.click('#invite');const invite=await a.inputValue('#link');await a.click('#close').catch(()=>a.keyboard.press('Escape'));
@@ -61,6 +68,12 @@ try{
  assert.match(await landing.textContent('#handoffText'),/Já instalou/);
  await landing.close();
  console.log('OK • convite abriu os downloads sem dados da sala e reabriu sem redirecionar');
+ const denied=await ctx.newPage();await denied.goto(invite);
+ await denied.click('#inBrowser');await denied.fill('#name','Caio');await denied.click('#action');
+ await a.getByRole('button',{name:'Recusar Caio'}).click();
+ await denied.waitForFunction(()=>document.querySelector('#reason').textContent.includes('recusou'));
+ assert.equal(await denied.locator('#room').isVisible(),false);await denied.close();
+ console.log('OK • pedido recusado sem abrir a sala');
  const b=await ctx.newPage();b.on('pageerror',e=>errors.push(e.message));
  await b.goto(invite);await b.waitForSelector('#handoff:not([hidden])');
  assert.match(await b.textContent('#handoff'),/Abrir no Lume/);assert.match(await b.textContent('#webNotice'),/desempenho menor/);await b.click('#inBrowser');await b.waitForSelector('#start:not([hidden])');
@@ -69,6 +82,15 @@ try{
  await b.waitForSelector('#room:not([hidden])');
  console.log('OK • convidado aprovado');
 
+ await b.evaluate(()=>{
+  const create=AudioContext.prototype.createOscillator;
+  window.shareNotifications=0;
+  AudioContext.prototype.createOscillator=function(){
+   const tone=create.call(this),start=tone.start.bind(tone);
+   tone.start=(...args)=>{if(tone.frequency.value===784)window.shareNotifications++;start(...args)};
+   return tone;
+  };
+ });
  await a.click('#share');await a.waitForSelector('#audioMode');
  const modes=await a.$$eval('#audioMode option',o=>o.map(x=>x.value));
  assert.ok(modes.includes('mix')&&modes.includes('omit'),'modos nativos '+modes);
@@ -79,6 +101,7 @@ try{
  await a.waitForFunction(()=>document.getElementById('sending').textContent==='Tela com áudio',null,{timeout:15000});
  console.log('OK • tela com o som somente do aplicativo escolhido');
 
+ await b.waitForFunction(()=>window.shareNotifications===1);
  const watch=b.getByRole('button',{name:'Assistir'});await watch.first().click();
  const probe=async()=>b.evaluate(async()=>{
   const media=[...document.querySelectorAll('video,audio')].filter(m=>m.srcObject);
@@ -105,6 +128,22 @@ try{
  for(const p of [a,b])assert.ok(await p.evaluate(()=>!!globalThis.lumeMedia?.make().voice),'WebAssembly carregado');
  console.log('OK • detecção de voz em Rust/WebAssembly nas duas páginas');
 
+ // A cancelled picker must leave the old video and audio alive.
+ await a.click('#swap');await a.selectOption('#audioMode','none');
+ await a.evaluate(()=>{
+  const video=document.querySelector('#grid video');
+  window.oldShare=video.srcObject.getVideoTracks()[0];
+  navigator.mediaDevices.getDisplayMedia=async()=>{throw new DOMException('cancelled','NotAllowedError')};
+ });
+ await a.click('#go');
+ await a.waitForFunction(()=>document.querySelector('#toast').textContent.includes('cancelada'));
+ assert.ok(await a.evaluate(()=>{
+  delete navigator.mediaDevices.getDisplayMedia;
+  return window.oldShare.readyState==='live' && window.oldShare===document.querySelector('#grid video').srcObject.getVideoTracks()[0];
+ }));
+ assert.ok(await probe(),'tela e som após cancelamento');
+ console.log('OK • cancelamento da troca mantém o conteúdo anterior');
+
  // Swap the shared window without stopping: the guest keeps video and sound.
  await a.click('#swap');await a.waitForSelector('#picker:not([hidden])');
  await a.selectOption('#audioMode','mix');
@@ -117,8 +156,24 @@ try{
  assert.ok(s2,'vídeo e som depois da troca');
  assert.equal(await a.evaluate(()=>document.querySelectorAll('#messages > div').length),before);
  console.log(`OK • troca de janela sem encerrar a transmissão, som pico ${s2.peak.toFixed(2)}`);
+ assert.equal(await b.evaluate(()=>window.shareNotifications),1);
+ await a.click('#camera');await a.click('#testVideo');
+ await a.waitForFunction(()=>document.querySelector('#preview').videoWidth>0);
+ assert.equal(await b.locator('#roster video.webcam').count(),0);
+ await a.click('#publishVideo');
+ await b.waitForFunction(()=>['#grid video','#roster video.webcam'].every(selector=>document.querySelector(selector)?.videoWidth>0));
+ console.log('OK • prévia privada e recepção simultânea de webcam e tela');
+ // Simulate the browser notifying the page that its captured window closed.
+ await a.evaluate(()=>{
+  const track=document.querySelector('#grid video').srcObject.getVideoTracks()[0];
+  track.stop();track.dispatchEvent(new Event('ended'));
+ });
+ await b.waitForFunction(()=>!document.querySelector('#grid video')&&document.querySelector('#roster video.webcam')?.videoWidth>0);
+ console.log('OK • encerramento da fonte mantém a webcam e a chamada');
+ await a.click('#camera');await a.click('#stopVideo');
+ await a.click('#leave');await a.click('#yes');
+ await b.waitForSelector('#status:not([hidden])');
  assert.deepEqual(errors,[]);
- await a.click('#leave');await a.click('#dialog button.danger, #confirm').catch(()=>{});
  console.log('OK • sem erros de JavaScript');
  await browser.close();
  process.exitCode=0;

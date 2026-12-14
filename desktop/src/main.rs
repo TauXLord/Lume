@@ -60,6 +60,9 @@ impl lume::Shell for Desktop {
     fn kind(&self) -> &'static str {
         if IN_WINDOW { "window" } else { "browser" }
     }
+    fn in_call(&self, active: bool) {
+        self.updates.set_in_call(active);
+    }
     fn indicator(&self, title: &str) {
         #[cfg(any(windows, target_os = "macos"))]
         if let Some(w) = self.app.get_webview_window("main") {
@@ -107,10 +110,6 @@ impl lume::Shell for Desktop {
                 "vault" => tauri::async_runtime::spawn_blocking(move || vault::call(&args))
                     .await
                     .map_err(|_| "Cofre indisponível.".to_string())?,
-                "inCall" => {
-                    updates.set_in_call(args["active"] != false);
-                    Ok(Value::Null)
-                }
                 "pending" => Ok(json!(pending)),
                 #[cfg(target_os = "macos")]
                 "browserCapture" => {

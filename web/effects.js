@@ -89,7 +89,14 @@ function draw() {
 }
 export function effects(isSharing) {
   sharing = isSharing;
-  prefs.sounds = { ...defaults(), ...prefs.sounds };
+  const saved = prefs.sounds;
+  prefs.sounds = defaults();
+  const restore = (out, old) => {
+    if (typeof old?.enabled === 'boolean') out.enabled = old.enabled;
+    if (Number.isFinite(old?.volume)) out.volume = Math.max(0, Math.min(100, old.volume));
+  };
+  restore(prefs.sounds, saved);
+  for (const key of Object.keys(cues)) restore(prefs.sounds[key], saved[key]);
   document.documentElement.dataset.motion = prefs.motion;
   const unlock = () => {
     try {

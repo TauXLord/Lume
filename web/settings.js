@@ -9,6 +9,22 @@ export async function load(){
  const obj=window.lume?.prefs?await window.lume.load():JSON.parse(localStorage.getItem('lume-v2')||'{}');
  for(const key of Object.keys(defaults))if(typeof obj?.[key]===typeof defaults[key]&&obj[key]!=null)prefs[key]=obj[key];
  }catch{}
+ // Older or partially written preferences must not break the audio controls.
+ const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+ for(const k of ['people','sounds'])if(!object(prefs[k]))prefs[k]={};
+ for(const key of Object.keys(prefs.people)){
+  const item=prefs.people[key];
+  if(!object(item)||!key.startsWith('@')){delete prefs.people[key];continue}
+  for(const k of ['voice','stream']){
+   if(!Number.isFinite(item[k]))item[k]=100;
+   item[k]=Math.max(0,Math.min(100,item[k]));
+  }
+ }
+ for(const k of ['calls','streams','gain','gate','bitrate']){
+  prefs[k]=Math.max(0,Math.min(k==='gain'?180:100,prefs[k]));
+ }
+ if(![0,480,720,1080,1440,2160].includes(prefs.height))prefs.height=defaults.height;
+ if(![15,24,30,60,120].includes(prefs.fps))prefs.fps=defaults.fps;
  prefs.avatar=/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{1,12265}$/.test(prefs.avatar)?prefs.avatar:'';
 }
 export function person(key){

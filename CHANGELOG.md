@@ -8,6 +8,7 @@
 - Integração da contribuição do macOS na base Tauri da Beta 9, ícone compartilhado entre plataformas, prioridade de captura no Mac e sincronização da restauração de prioridade no Windows.
 - A janela de atualizações mostra a versão instalada e procura a publicação mais recente, incluindo betas. A instalação continua exigindo confirmação fora de chamadas. A limpeza de temporários do atualizador preserva arquivos desconhecidos.
 - Instaladores identificados pelo aparelho, manifesto de atualização, conferência de assinaturas e SHA-256 antes de criar o rascunho.
+- Revisão da chamada com correções para quedas seguidas, perda de uma fonte na mistura de áudio, seleção de câmera, preferências incompletas, envio duplicado de pedidos e proteção de chamadas em duas janelas.
 
 ## 2.0.0-beta.9
 

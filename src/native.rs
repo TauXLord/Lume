@@ -38,6 +38,7 @@ pub struct Bridge {
     slots: Arc<Semaphore>,
     relay_slots: Arc<Semaphore>,
     system: Mutex<Option<sysinfo::System>>,
+    activity: Mutex<std::collections::BTreeMap<String, Activity>>,
     http: reqwest::Client,
 }
 impl Bridge {
@@ -52,6 +53,7 @@ impl Bridge {
             slots: Arc::new(Semaphore::new(2)),
             relay_slots: Arc::new(Semaphore::new(4)),
             system: Mutex::new(sysinfo::System::new().ok()),
+            activity: Mutex::default(),
             http: reqwest::Client::builder()
                 .redirect(reqwest::redirect::Policy::none())
                 .connect_timeout(Duration::from_secs(10))
@@ -141,17 +143,74 @@ struct Request {
     args: Value,
 }
 
-#[derive(Default)]
-struct Conn {
+// Two authenticated views can coexist, e.g. a Mac window and its browser
+// fallback. Neither may clear the other view's call guard or capture priority.
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Activity {
+    call: bool,
+    screen: bool,
+    sound: bool,
+    mic: bool,
+    camera: bool,
+}
+impl Activity {
+    fn combine<'a>(pages: impl Iterator<Item = &'a Self>) -> Self {
+        pages.fold(Self::default(), |a, b| Self {
+            call: a.call || b.call,
+            screen: a.screen || b.screen,
+            sound: a.sound || b.sound,
+            mic: a.mic || b.mic,
+            camera: a.camera || b.camera,
+        })
+    }
+
+    fn busy(self) -> bool {
+        self.call || self.screen || self.mic || self.camera
+    }
+}
+
+struct Conn<'a> {
+    bridge: &'a Bridge,
+    page: String,
     playing: Vec<Source>,
     // Mix groups. Two at most: the current one and the next while swapping.
     jobs: std::collections::BTreeMap<u32, Vec<Job>>,
     next: u32,
 }
-impl Drop for Conn {
-    // The page closed or reloaded: the share is over.
+impl Conn<'_> {
+    fn update(&self, change: impl FnOnce(&mut Activity)) {
+        let mut pages = self.bridge.activity.lock().unwrap();
+        let before = Activity::combine(pages.values());
+        let mut current = pages.get(&self.page).copied().unwrap_or_default();
+        change(&mut current);
+        if current.busy() {
+            pages.insert(self.page.clone(), current);
+        } else {
+            pages.remove(&self.page);
+        }
+        let after = Activity::combine(pages.values());
+        if after == before {
+            return;
+        }
+        self.bridge.shell.in_call(after.busy());
+        if after.screen != before.screen {
+            crate::boost::set(after.screen);
+        }
+        let screen = if after.sound {
+            " • TELA COM ÁUDIO"
+        } else if after.screen {
+            " • TELA SEM ÁUDIO"
+        } else {
+            ""
+        };
+        let mic = if after.mic { " • MICROFONE LIGADO" } else { "" };
+        let camera = if after.camera { " • CÂMERA LIGADA" } else { "" };
+        self.bridge.shell.indicator(&format!("Lume{screen}{mic}{camera}"));
+    }
+}
+impl Drop for Conn<'_> {
     fn drop(&mut self) {
-        crate::boost::set(false);
+        self.update(|page| *page = Activity::default());
     }
 }
 
@@ -202,7 +261,13 @@ async fn session(e: Endpoint, mut ws: WebSocket) {
         return;
     }
     let (out, mut feed) = mpsc::channel::<Message>(48);
-    let mut conn = Conn::default();
+    let mut conn = Conn {
+        bridge,
+        page: secret(),
+        playing: Vec::new(),
+        jobs: Default::default(),
+        next: 0,
+    };
     let mut stop = server.state.subscribe();
     let mut events = bridge.shell.events();
     loop {
@@ -255,7 +320,7 @@ type Reply = Result<Value, String>;
 async fn handle(
     bridge: &Bridge,
     origin: &str,
-    conn: &mut Conn,
+    conn: &mut Conn<'_>,
     out: &capture::Out,
     op: &str,
     args: Value,
@@ -285,16 +350,17 @@ async fn handle(
             }
             Ok(Value::Null)
         }
+        "inCall" if bridge.shell.features().contains(&"updates") => {
+            conn.update(|page| page.call = args["active"] != false);
+            Ok(Value::Null)
+        }
         "indicator" => {
-            let screen = match &args["screen"] {
-                Value::String(s) if s == "sound" => " • TELA COM ÁUDIO",
-                Value::Bool(true) => " • TELA SEM ÁUDIO",
-                _ => "",
-            };
-            let mic = if args["mic"] == true { " • MICROFONE LIGADO" } else { "" };
-            let camera = if args["camera"] == true { " • CÂMERA LIGADA" } else { "" };
-            crate::boost::set(!screen.is_empty());
-            bridge.shell.indicator(&format!("Lume{screen}{mic}{camera}"));
+            conn.update(|page| {
+                page.sound = args["screen"] == "sound";
+                page.screen = page.sound || args["screen"] == true;
+                page.mic = args["mic"] == true;
+                page.camera = args["camera"] == true;
+            });
             Ok(Value::Null)
         }
         "metrics" => Ok(metrics(bridge)),
@@ -380,7 +446,7 @@ fn owns(feature: &str, op: &str) -> bool {
         "browserCapture" => op == "browserCapture",
         "dataFolder" => op == "openData",
         "vault" => op == "vault",
-        "updates" => matches!(op, "check" | "download" | "install" | "inCall"),
+        "updates" => matches!(op, "check" | "download" | "install"),
         "join" => op == "pending",
         _ => false,
     }
@@ -454,7 +520,7 @@ async fn remote(bridge: &Bridge, args: Value) -> Reply {
     serde_json::from_slice(&body).map_err(|_| "Resposta inválida.".into())
 }
 
-async fn audio(bridge: &Bridge, conn: &mut Conn, out: &capture::Out, args: &Value) -> Result<u32, String> {
+async fn audio(bridge: &Bridge, conn: &mut Conn<'_>, out: &capture::Out, args: &Value) -> Result<u32, String> {
     if conn.jobs.len() >= 2 {
         return Err("Encerre a troca de fonte em andamento.".into());
     }
@@ -526,4 +592,21 @@ async fn audio(bridge: &Bridge, conn: &mut Conn, out: &capture::Out, args: &Valu
         .collect();
     conn.jobs.insert(group, jobs);
     Ok(group)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Activity;
+
+    #[test]
+    fn second_view_cannot_clear_a_call_or_share() {
+        let call = Activity { call: true, ..Activity::default() };
+        let sharing = Activity { screen: true, sound: true, ..Activity::default() };
+        let idle = Activity::default();
+        let both = Activity::combine([&call, &sharing].into_iter());
+        assert!(both.call && both.screen && both.sound);
+        assert!(Activity::combine([&idle, &sharing].into_iter()).busy());
+        assert!(Activity::combine([&idle, &call].into_iter()).busy());
+        assert!(!Activity::combine([&idle].into_iter()).busy());
+    }
 }

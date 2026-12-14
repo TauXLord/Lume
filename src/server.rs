@@ -37,6 +37,8 @@ pub trait Shell: Send + Sync + 'static {
     fn kind(&self) -> &'static str;
     /// Capture indicator, already formatted as a window title.
     fn indicator(&self, _title: &str) {}
+    /// Block updates while any connected page is in a call.
+    fn in_call(&self, _active: bool) {}
     /// True when the shell can replace the core with a fresh one.
     fn restartable(&self) -> bool {
         false

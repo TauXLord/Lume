@@ -58,7 +58,7 @@ async function forget() {
   Object.assign(prefs,{user:'',name:'',avatar:'',bio:'',note:'',status:'online'});
   $('name').value='';save(true);
   token = '';
-  txt('access', 'Conta');
+  txt('access', 'Acessar conta antiga');
   await native?.vault?.(null);
 }
 export async function proof(challenge, endpoint) {
@@ -192,7 +192,7 @@ export async function identity(localKey, active) {
   txt(
     'serverLabel',
     remote ||
-      'Conta local neste computador. Para usar vários dispositivos, configure um servidor de contas compartilhado.',
+      'Use esta opção somente se já tinha uma conta neste computador.',
   );
   show('access');
   $('access').onclick = () => {

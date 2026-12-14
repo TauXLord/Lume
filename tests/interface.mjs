@@ -126,3 +126,86 @@ test('convite respeita abertura do app, cancelamento, nova tentativa e entrada w
  }
  const web=simulate();web.stop();web.finish();assert.deepEqual(web.events,[]);
 });
+
+import {Mesh} from '../web/rtc.js';
+import {mix} from '../web/audio.js';
+import {load} from '../web/settings.js';
+
+test('a segunda queda de conexão também agenda recuperação',t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const restore=globals({
+  MediaStream:class {getTracks(){return []}},
+  RTCPeerConnection:class {close(){}},
+  document:{body:{append(){}},createElement(){return {pause(){},remove(){}}}}
+ });
+ try{
+  const sent=[],mesh=new Mesh(1,[],m=>sent.push(m),()=>{},()=>{},()=>{});
+  const p=mesh.connect(0);
+  const change=state=>{p.pc.connectionState=state;p.pc.onconnectionstatechange()};
+  change('disconnected');change('connected');
+  t.mock.timers.tick(6000);assert.equal(sent.length,0);
+  change('disconnected');t.mock.timers.tick(6000);
+  assert.equal(sent.length,1);assert.equal(sent[0].t,'retry');
+  mesh.close();t.mock.timers.tick(60000);assert.equal(sent.length,1);
+ }finally{restore()}
+});
+
+function globals(values){
+ const before=Object.getOwnPropertyDescriptors(globalThis);
+ for(const [key,value] of Object.entries(values))Object.defineProperty(globalThis,key,{value,configurable:true,writable:true});
+ return ()=>{for(const key of Object.keys(values))if(before[key])Object.defineProperty(globalThis,key,before[key]);else delete globalThis[key]};
+}
+
+test('perder uma fonte preserva a outra e libera a mistura só no final',async()=>{
+ let packet,closed=0;
+ const track={readyState:'live',stop(){this.readyState='ended'}};
+ const remaining=[];
+ const restore=globals({
+  lume:{pcm:(_,f)=>{packet=f},audio:async()=>{},stopMix:async()=>{closed++}},
+  AudioContext:class{
+   audioWorklet={addModule:async()=>{}};
+   async resume(){} async close(){}
+   createMediaStreamDestination(){return {stream:{getTracks:()=>[track],getAudioTracks:()=>[track]}}}
+  },
+  AudioWorkletNode:class {connect(){}disconnect(){}}
+ });
+ try{
+  const group=await mix([19,42],'mix',n=>remaining.push(n));
+  packet(19,null);packet(19,null);
+  assert.equal(group.track.readyState,'live');assert.equal(closed,0);
+  packet(42,null);
+  assert.equal(group.track.readyState,'ended');group.close();
+  assert.equal(closed,1);assert.deepEqual(remaining,[1,0]);
+ }finally{restore()}
+});
+
+test('preferências antigas incompletas conservam perfil, volume e 24 FPS',async()=>{
+ const previous=structuredClone(prefs);
+ const restore=globals({window:{lume:{prefs:true,load:async()=>({
+  name:'Ana',fps:24,people:{'@bia':{voice:30},'@bad':null},sounds:[],gain:999
+ })}}});
+ try{
+  await load();
+  assert.equal(prefs.name,'Ana');assert.equal(prefs.fps,24);
+  assert.equal(person('bia').voice,30);assert.equal(person('bia').stream,100);
+  assert.equal(person('bad').stream,100);assert.equal(prefs.gain,180);
+  assert.deepEqual(prefs.sounds,{});
+ }finally{restore();Object.assign(prefs,previous)}
+});
+
+test('falha em um dos espectadores reverte tela e som de todos',async()=>{
+ const mesh=new Mesh(0,[],()=>{},()=>{},()=>{},()=>{});
+ const original={readyState:'live'},audio={},next={track:{readyState:'live'},audio:{}};
+ mesh.tracks=[original,null,audio,null];
+ for(const id of [1,2]){
+  mesh.outbound.set(id,2);mesh.peers.set(id,{id,serial:Promise.resolve()});
+ }
+ mesh.apply=async p=>{
+  if(p.id===2&&mesh.tracks[0]===next.track)throw Error('substituição recusada');
+  p.current=mesh.tracks.slice();
+ };
+ await assert.rejects(mesh.switchScreen(next));
+ for(const p of mesh.peers.values()){
+  assert.equal(p.current[0],original);assert.equal(p.current[2],audio);
+ }
+});

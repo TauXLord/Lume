@@ -21,9 +21,11 @@ export function cameraControls(changed) {
     changed(null, notify);
   }
   async function list(value = '') {
+    const request = version;
     const inputs = (await navigator.mediaDevices.enumerateDevices()).filter(
       (d) => d.kind === 'videoinput',
     );
+    if (request !== version || !$('dialog').open || $('videoSetup').hidden) return;
     const select = $('videoInput');
     select.replaceChildren();
     const add = (key, label) => {
@@ -36,7 +38,7 @@ export function cameraControls(changed) {
     inputs.forEach((d, i) => {
       if (d.deviceId) add(d.deviceId, d.label || 'Câmera ' + (i + 1));
     });
-    select.value = value || 'user';
+    select.value = inputs.some(d => d.deviceId === value) && value ? value : 'user';
   }
   $('camera').onclick = async () => {
     cancel();
@@ -91,7 +93,7 @@ export function cameraControls(changed) {
       show('preview');
       $('publishVideo').disabled = false;
       txt('videoError', 'Prévia local. Confirme para enviar à sala.');
-      await list(track.getSettings().deviceId);
+      await list(track.getSettings().deviceId).catch(() => {});
     } catch {
       if (id === version)
         txt(

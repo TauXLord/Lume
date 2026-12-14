@@ -32,6 +32,11 @@ export async function capture({mode,ids,device,surface},ended,warn,signal,change
  try{await sizing(track)}catch{warn('O sistema não aceitou todos os limites de captura.')}
  check();
  let audio=null;
+ const audioLost=remaining=>{
+  if(cancelled)return;
+  warn(remaining?'Uma fonte de áudio parou. As outras continuam.':'O áudio parou. A tela continua sem som.');
+  changed?.();
+ };
  if(wants){
   audio=screen.getAudioTracks().find(t=>t.readyState==='live')||null;
   if(!audio)warn('O sistema não forneceu áudio. A tela está sem som.');
@@ -43,16 +48,17 @@ export async function capture({mode,ids,device,surface},ended,warn,signal,change
    check(extra);audio=extra.getAudioTracks()[0];
   }
   if(mode==='mix'||mode==='exclude'){
-   processing=await mix(ids,mode,()=>{warn('O fluxo de áudio foi interrompido.');lost()});
+   processing=await mix(ids,mode,audioLost);
    check(null,processing);audio=processing.track;
   }
   if(mode==='app'){
    // The sound of the program that owns the chosen window, found by the core.
    if(actual==='monitor')throw Error('Para enviar o som de um programa, escolha uma janela, não a tela inteira. Para a tela inteira use "Todo o som do computador".');
-   processing=await mix([0],'window',()=>{warn('O programa da janela parou de enviar som.');changed?.()},track.label);
+   processing=await mix([0],'window',audioLost,track.label);
    check(null,processing);audio=processing.track;
   }
  }
+ if(processing&&audio?.readyState!=='live')throw Error('A fonte de áudio foi encerrada.');
  if(audio)audio.onended=()=>{changed?.();warn('O áudio compartilhado foi interrompido.')};
  if(cancelled||track.readyState==='ended')throw Error('A fonte foi encerrada.');
  return {stream:new MediaStream([track]),track,audio,close};

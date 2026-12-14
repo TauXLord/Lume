@@ -253,7 +253,7 @@ details{margin-top:18px}summary,a{color:var(--mint);cursor:pointer}summary{font-
 #handoff .link{padding:5px 0;text-decoration:underline;text-underline-offset:3px}
 #handoff .secondary{margin-top:9px}
 #handoff h1{overflow-wrap:anywhere}
-#handoff .webOption .link{color:var(--accent,#78efd6);font-weight:700}
+#handoff .webOption .link{color:var(--mint);font-weight:700}
 @media(max-width:760px){
  .card:has(#handoff:not([hidden])) .scene{display:none}
  .card:has(#handoff:not([hidden])) .entry{padding:20px}

@@ -22,7 +22,7 @@ let ws,endpoint,hello,sessionToken,mesh,grid,startTime,ticker,meter,attempt=0,de
 let users=[],waiting=[],profiles=new Map(),selected=new Set(),unread=0,muted=false;
 let captureRequest,microphoneRequest,sourceVersion=0;
 let screen=null,mic=null,talking=false,requesting=false,choosing=false,epoch=0,photo='';
-let native=null,platform;
+let native=null,platform,joining=false;
 const send=obj=>{if(ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify(obj))};
 const opt=(id,v,label)=>{const o=el('option','',label);o.value=v;$(id).append(o)};
 const username=s=>s.toLowerCase().normalize('NFD').replace(/[^a-z0-9._-]/g,'').slice(0,22);
@@ -32,7 +32,7 @@ function status(title,reason,pin=''){
  show('pin',!!pin);show('cancel',!!pin);txt('pin',pin);show('restart',closed&&!!(native?.canRestart||window.mobileLume));
 }
 function error(msg){
- native?.call?.(false);
+ native?.call?.(false).catch(()=>{});
  show('status',false);show('start');show('error');txt('error',msg);
  $('online').disabled=false;
 }
@@ -184,7 +184,7 @@ function cleanup(){
  native?.stop?.().catch(()=>{});controls();$('dialog').close();
 }
 function finish(reason){
- if(closed)return;closed=true;native?.call?.(false);clearTimeout(nextAttempt);clearTimeout(timeout);
+ if(closed)return;closed=true;native?.call?.(false).catch(()=>{});clearTimeout(nextAttempt);clearTimeout(timeout);
  send({t:'leave'});ws?.close();cleanup();sessionToken='';currentInvite='';$('link').value='';
  $('messages').replaceChildren();$('roster').replaceChildren();$('queue').replaceChildren();
  show('invite',false);show('roominfo',false);show('toast',false);
@@ -198,7 +198,16 @@ function metrics(){
 function message(m){
  switch(m.t){
  case 'challenge':
-  proof(m.challenge,endpoint).then(data=>{if(ws?.readyState===1&&!closed)send({...hello,...data})}).catch(()=>{ws?.close();error('Não foi possível validar sua conta. Entre novamente.')});break;
+  {
+   const challenged=ws;
+   proof(m.challenge,endpoint).then(data=>{
+    if(challenged===ws&&ws.readyState===1&&!closed)send({...hello,...data});
+   }).catch(()=>{
+    if(challenged!==ws||closed)return;
+    ws=null;clearTimeout(timeout);challenged.close();error('Não foi possível validar sua conta. Entre novamente.');
+   });
+   break;
+  }
  case 'roomImage':show('roomIcon',!!m.image);if(m.image)$('roomIcon').src=m.image;break;
  case 'policy':configure(m,me);break;
  case 'erase':for(const item of $('messages').children)if(item.dataset.message===String(m.message))item.remove();break;
@@ -271,9 +280,9 @@ function connect(retry=false){
  socket.onopen=()=>{if(socket!==ws)return;if(!retry&&account){socket.send('identify');return}send(retry?{name:prefs.name,key:'',resume:sessionToken,id:me}:hello)};
  socket.onmessage=e=>{
   if(socket!==ws||closed)return;
-  clearTimeout(timeout);
   let m;try{m=JSON.parse(e.data)}catch{socket.close();return}
-  if(m.t==='error'){rejected=true;if(retry)finish(m.reason);else error(m.reason);return}
+  if(['welcome','end','error','pending'].includes(m.t))clearTimeout(timeout);
+  if(m.t==='error'){rejected=true;socket.close();if(retry)finish(m.reason);else error(m.reason);return}
   message(m);
  };
  socket.onclose=()=>{
@@ -284,9 +293,11 @@ function connect(retry=false){
  };
 }
 $('start').onsubmit=async e=>{
- e.preventDefault();const name=$('name').value.trim().replace(/\s+/g,' ');
+ e.preventDefault();if(joining||closed||ws?.readyState<2)return;
+ const name=$('name').value.trim().replace(/\s+/g,' ');
  if(!validName(name))return error('Use até 26 letras, números, espaços, ponto, apóstrofo, hífen ou sublinhado.');
  try{
+  joining=true;$('online').disabled=true;
   let target;
   if(host)target={origin:location.origin,key:localKey};
   else target=invitation(invited?inviteUrl:$('address').value);
@@ -298,6 +309,7 @@ $('start').onsubmit=async e=>{
   const route=$('route').value;
   hello={name,key:target.key,online:host&&route==='online'};
   if(account)await syncProfile();
+  if(closed)return;
   if(host&&account){
    const ids=state=>account.friends.filter(f=>f.state===state).slice(0,250).map(f=>f.id);
    hello.friends=ids('friend');hello.blocked=ids('blocked');
@@ -306,10 +318,18 @@ $('start').onsubmit=async e=>{
   await native?.call?.(true);$('online').disabled=true;show('error',false);
   status(host?'Abrindo a sala…':'Enviando pedido…',hello.online?'Criando um link temporário. Isso pode levar alguns segundos.':'Conectando ao Lume.');
   connect();
- }catch(err){error(report(err))}
+ }catch(err){error(report(err))}finally{joining=false}
 };
-window.addEventListener('sessionexpired',()=>{if(ws&&ws.readyState<2)finish('A sessão da conta foi revogada ou expirou.')});
-window.addEventListener('pagehide',()=>{if(!closed){send({t:'leave'});cleanup();ws?.close()}});
+window.addEventListener('sessionexpired',()=>{if(joining||ws&&ws.readyState<2)finish('A sessão da conta foi revogada ou expirou.')});
+window.addEventListener('pagehide',()=>{
+ if(!closed&&ws){
+  closed=true;clearTimeout(nextAttempt);clearTimeout(timeout);
+  send({t:'leave'});cleanup();ws.close();
+ }
+});
+window.addEventListener('pageshow',e=>{
+ if(e.persisted&&closed)status('Sessão encerrada','Reabra o convite para entrar novamente.');
+});
 window.addEventListener('storagefail',()=>toast('Não foi possível salvar as preferências neste dispositivo.'));
 function presets(){
  $('preset').value=prefs.performance;$('resolution').value=prefs.height;$('fps').value=prefs.fps;
@@ -453,13 +473,20 @@ $('go').onclick=async()=>{
   // With the native core, system sound comes from Rust: on Windows without the
   // call itself, on Linux from the monitor of the default output.
   const pick=mode==='system'&&nativeSystem()?(platform==='win32'?{mode:'exclude',ids:[-1]}:{mode:'mix',ids:[-2]}):{mode,ids};
-  let result;result=await capture({...pick,device,surface:mode==='tab'?'browser':'window'},()=>{if(screen===result)endCapture()},toast,captureRequest.signal,controls);
+  let result;
+  const ended=()=>{if(result&&screen===result)endCapture()};
+  const audioChanged=()=>{
+   if(!result||screen!==result)return;
+   if(screen.audio?.readyState==='ended')screen.audio=null;
+   update();
+  };
+  result=await capture({...pick,device,surface:mode==='tab'?'browser':'window'},ended,toast,captureRequest.signal,audioChanged);
   result.isolated=mode==='app'||mode==='mix'&&ids.every(id=>id>0)||pick.mode==='exclude'&&pick.ids[0]===-1||mode==='system'&&platform==='darwin'&&nativeSystem();
   if(closed||generation!==epoch){result.close();return}
   // Swapping keeps the call: the new tracks replace the old ones in place.
   if(old){
    try{await mesh.switchScreen(result)}catch(e){result.close();throw e}
-   if(generation!==epoch||closed||old!==screen||result.track.readyState!=='live'){result.close();return}
+   if(generation!==epoch||closed||old!==screen||result.track.readyState!=='live'){result.close();update();return}
   }
   screen=result;old?.close();if(!old){send({t:'share',on:true});cue('shareOn')};update();redraw();
  }catch(e){if(generation===epoch&&!closed)toast(report(e))}finally{choosing=false;captureRequest=null;controls()}
@@ -506,7 +533,7 @@ async function init(){
   changeRole(false);show('start');show('joinFields');show('joinTabs',false);
   txt('title','Entrar na sala');txt('intro','Cole o convite de internet do anfitrião.');
   window.mobileLume.onJoin(url=>{
-   if(ws&&ws.readyState<2)return toast('Saia da sala para abrir outro convite.');
+   if(joining||ws&&ws.readyState<2)return toast('Saia da sala para abrir outro convite.');
    try{const target=invitation(url);if(!target.host.endsWith('.trycloudflare.com'))throw Error();$('address').value=url;txt('intro','Convite para '+target.host+'. Confirme abaixo.')}catch{error('Use um convite de internet válido.')}
   });
   return;
@@ -560,7 +587,7 @@ async function init(){
  }
  if(native?.onJoin){
   const receive=url=>{
-   if(ws&&ws.readyState<2)return toast('Saia da sala antes de abrir outro convite.');
+   if(joining||ws&&ws.readyState<2)return toast('Saia da sala antes de abrir outro convite.');
    try{const target=invitation(url);changeRole(false);$('address').value=url;txt('intro','Convite para '+target.host+'. Confirme a entrada abaixo.')}catch{error('Convite inválido.')}
   };
   native.onJoin(receive);const pending=await native.pending();if(pending)receive(pending);

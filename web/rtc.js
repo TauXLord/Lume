@@ -30,7 +30,7 @@ export class Mesh {
   pc.onconnectionstatechange=()=>{
    if(!alive())return;
    p.status=pc.connectionState;
-   if(p.status==='connected'){clearTimeout(p.timer);clearTimeout(p.retry);this.attempts.delete(id)}
+   if(p.status==='connected'){clearTimeout(p.timer);clearTimeout(p.retry);p.retry=null;this.attempts.delete(id)}
    if(p.status==='failed'||p.status==='disconnected')this.recover(p);
    this.redraw();
   };

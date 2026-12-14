@@ -50,7 +50,6 @@ export function updates() {
   $('checkNow').onclick=()=>check(true);
   $('download').onclick=()=>run(()=>native.download(),'Baixando e verificando a assinatura…');
   $('installUpdate').onclick=()=>run(()=>native.install(),'Preparando a instalação…');
-  native.call(false);
   setTimeout(check,3000);
   setInterval(check,6*3600000);
 }

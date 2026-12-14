@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: lume-${{ github.ref }}
+  group: lume-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -87,6 +87,8 @@ jobs:
         run: xvfb-run -a bash tests/null-audio.sh target/debug/lume target/release/lume
 
   bundle:
+    # Same-repository draft pushes already build these packages.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft || github.event.pull_request.head.repo.full_name != github.repository
     name: Instalador ${{ matrix.name }}
     strategy:
       fail-fast: false
@@ -178,6 +180,8 @@ jobs:
             target/${{ matrix.target }}/release/bundle/deb/*.deb.sig
 
   android:
+    # Same-repository draft pushes already build these packages.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft || github.event.pull_request.head.repo.full_name != github.repository
     name: Android (APK de teste)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -190,6 +194,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
+          cache-dependency-path: mobile/package-lock.json
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -197,7 +203,15 @@ jobs:
       - name: Cliente móvel
         run: npm ci --prefix mobile && npm --prefix mobile run prepare:mobile
       - name: APK
-        run: cd mobile/android && bash gradlew --no-daemon assembleDebug
+        working-directory: mobile/android
+        run: |
+          set -o pipefail
+          for delay in 15 45 90 0; do
+            if bash gradlew --no-daemon --max-workers=2 assembleDebug 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then exit 0; fi
+            grep -Eq 'status code (429|502|503|504)|Read timed out|Connection reset' "$RUNNER_TEMP/gradle.log" || exit 1
+            if [ "$delay" = 0 ]; then exit 1; fi
+            sleep "$delay"
+          done
       - uses: actions/upload-artifact@v5
         with:
           name: Lume-Android-debug
@@ -205,6 +219,8 @@ jobs:
           if-no-files-found: error
 
   ios:
+    # Same-repository draft pushes already build these packages.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft || github.event.pull_request.head.repo.full_name != github.repository
     name: iOS (simulador)
     runs-on: macos-15
     timeout-minutes: 35

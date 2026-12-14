@@ -48,8 +48,8 @@ export async function microphone(ended,speaking,signal){
 }
 export async function mix(ids,mode,lost,window){
  const ctx=new AudioContext({sampleRate:48000,latencyHint:'interactive'});
- const group=crypto.randomUUID();let dest;
- function close(){globalThis.lume.pcm(group,null);globalThis.lume.stopMix(group).catch(()=>{});if(dest)stop(dest.stream);ctx.close().catch(()=>{})}
+ const group=crypto.randomUUID();let dest,closed=false;
+ function close(){if(closed)return;closed=true;globalThis.lume.pcm(group,null);globalThis.lume.stopMix(group).catch(()=>{});if(dest)stop(dest.stream);ctx.close().catch(()=>{})}
  try{
  await ctx.audioWorklet.addModule('/pcm.js');await ctx.resume();
  dest=ctx.createMediaStreamDestination();
@@ -62,8 +62,16 @@ export async function mix(ids,mode,lost,window){
  // A window's sound comes from one process the core finds; its id is not known here.
  const single=mode==='window';
  globalThis.lume.pcm(group,(id,buf)=>{
- if(!buf){lost();return}
- (nodes.get(id)||(single&&nodes.size===1?nodes.values().next().value:null))?.port.postMessage(new Float32Array(buf,8),[buf]);
+ const node=nodes.get(id)||(single&&nodes.size===1?nodes.values().next().value:null);
+ if(!node||closed)return;
+ if(!buf){
+  node.disconnect();
+  nodes.delete(single?ids[0]:id);
+  if(!nodes.size)close();
+  lost(nodes.size);
+  return;
+ }
+ node.port.postMessage(new Float32Array(buf,8),[buf]);
  });
  await globalThis.lume.audio(ids,mode,group,window);
  return {track:dest.stream.getAudioTracks()[0],close};
