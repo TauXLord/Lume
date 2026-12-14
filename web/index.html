@@ -339,7 +339,13 @@
  <section id="androidShare" hidden>
   <h2>Compartilhar tela</h2>
   <p>Escolha o que mostrar na próxima janela do Android. Ao compartilhar a tela inteira, suas notificações também podem aparecer.</p>
-  <p>O som dos aplicativos fica de fora. Use o botão do microfone para conversar.</p>
+  <div class="duo"><div><label for="mobileSize">Resolução</label><select id="mobileSize"></select></div>
+   <div><label for="mobileRate">Quadros por segundo</label><select id="mobileRate"></select></div></div>
+  <label for="mobileBitrate">Mbps por pessoa · 0 para automático</label>
+  <input id="mobileBitrate" type="number" min="0" max="100" inputmode="numeric">
+  <p class="fine">São limites. A captura acompanha a tela e pode diminuir conforme o aparelho e a temperatura. 120 FPS e 4K são experimentais.</p>
+  <label class="check"><input id="mobileSound" type="checkbox"> Incluir áudio de jogos e aplicativos</label>
+  <p class="fine">Android 10 ou superior. Pode incluir som de outros apps mesmo ao mostrar só uma janela. Alguns bloqueiam o áudio. O microfone é independente.</p>
   <p>Para encerrar, toque em <strong>Parar transmissão</strong> no Lume ou interrompa pelo Android.</p>
   <button id="startProjection" class="primary full">Continuar no Android</button>
  </section>

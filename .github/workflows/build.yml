@@ -220,7 +220,7 @@ jobs:
 
   video-android:
     name: Vídeo no Android 15
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/mobile/')
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/heads/mobile/') || github.ref == 'refs/heads/dev/beta-11')
     needs: android
     runs-on: ubuntu-24.04
     timeout-minutes: 14

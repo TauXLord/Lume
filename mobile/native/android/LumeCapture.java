@@ -27,6 +27,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 @CapacitorPlugin(name="LumeCapture",permissions={
+    @Permission(alias="playback",strings={Manifest.permission.RECORD_AUDIO}),
     @Permission(alias="camera",strings={Manifest.permission.CAMERA})
 })
 public class LumeCapture extends Plugin {
@@ -37,6 +38,30 @@ public class LumeCapture extends Plugin {
     private ProcessCameraProvider provider;
     private ImageAnalysis analysis;
     private final ExecutorService cameraWorker = Executors.newSingleThreadExecutor();
+
+    @PluginMethod public void playbackPermission(PluginCall call) {
+        if (android.os.Build.VERSION.SDK_INT<29) call.reject("O áudio interno exige Android 10 ou posterior.");
+        else if (getPermissionState("playback")==PermissionState.GRANTED) call.resolve();
+        else requestPermissionForAlias("playback",call,"playbackResult");
+    }
+    @PermissionCallback private void playbackResult(PluginCall call) {
+        if (getPermissionState("playback")==PermissionState.GRANTED) call.resolve();
+        else call.reject("Permita gravar áudio ou desative o som dos aplicativos.");
+    }
+    @PluginMethod public void fallback(PluginCall call) {
+        getActivity().runOnUiThread(()->{
+            if (screen!=null && screen.id==call.getInt("id",0)) ProjectionService.fallback(this);
+            call.resolve();
+        });
+    }
+    void notice(int id,String event,String text) {
+        if (destroyed || screen==null || screen.id!=id) return;
+        JSObject data=new JSObject();
+        data.put("id",id);
+        data.put("event",event);
+        data.put("text",text);
+        notifyListeners("notice",data);
+    }
 
     @PluginMethod public void cameraPermission(PluginCall call) {
         if (getPermissionState("camera") == PermissionState.GRANTED) call.resolve();
@@ -80,6 +105,9 @@ public class LumeCapture extends Plugin {
             }
             try {
                 choosing = true;
+                port.hardware=call.getBoolean("hardware",false);
+                port.playback=call.getBoolean("audio",false) && android.os.Build.VERSION.SDK_INT>=29
+                    && getPermissionState("playback")==PermissionState.GRANTED;
                 screen = port;
                 MediaProjectionManager manager = getContext().getSystemService(MediaProjectionManager.class);
                 startActivityForResult(call,manager.createScreenCaptureIntent(),"screenResult");
@@ -145,7 +173,11 @@ public class LumeCapture extends Plugin {
     @PluginMethod public void ack(PluginCall call) {
         int id=call.getInt("id",0);
         getActivity().runOnUiThread(() -> {
-            if (screen != null && screen.id==id) screen.ack();
+            if (screen != null && screen.id==id) {
+                if (call.getBoolean("audio",false)) screen.ackAudio();
+                else if (call.getBoolean("avc",false)) screen.ackCompressed();
+                else screen.ack();
+            }
             if (camera != null && camera.id==id) camera.ack();
             call.resolve();
         });

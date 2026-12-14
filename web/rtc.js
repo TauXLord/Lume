@@ -100,8 +100,10 @@ export class Mesh {
    if(i===0&&track){
     const goal=target(prefs,level,p.ratio),params=sender.getParameters();
     if(!params.encodings?.length)continue;
-    const h=track.getSettings?.().height||prefs.height;
-    const enc={maxBitrate:goal.rate,maxFramerate:goal.fps,scaleResolutionDownBy:Math.max(1,h/goal.height)};
+    const size=track.getSettings?.()||{};
+    const h=Math.min(size.height||Infinity,size.width||Infinity);
+    const shortSide=Number.isFinite(h)?h:(prefs.height||0);
+    const enc={maxBitrate:goal.rate,maxFramerate:goal.fps,scaleResolutionDownBy:Math.max(1,shortSide/goal.height)};
     // Screen content defaults to keeping the resolution, which drops a game to a
     // few frames per second when the upload or the encoder is short.
     const degradation=goal.fps>=24?'maintain-framerate':'balanced';

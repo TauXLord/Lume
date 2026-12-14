@@ -7,7 +7,7 @@ const adb = (...args) => execFileSync('adb',['-e',...args],{encoding:'utf8',time
 const shell = (...args) => adb('shell',...args);
 assert.equal(process.env.GITHUB_ACTIONS,'true');
 assert.equal(shell('getprop','ro.boot.qemu') || shell('getprop','ro.kernel.qemu'),'1');
-const app = 'app.lume.mobile.video';
+const app = 'app.lume.mobile.beta11';
 const until = async (fn,label,ms=20000) => {
   const end = Date.now()+ms;
   while(Date.now()<end){
@@ -108,13 +108,16 @@ try {
     if(!compat)await evaluate("click('camera');click('stopVideo')");
     await wait(600);
   }
-  await evaluate("click('share');click('startProjection')");
+  await evaluate("click('share');byId('mobileSize').value='1080';byId('mobileRate').value='60';click('mobileSound');click('startProjection')");
+  await consent(true);
   await consent(false);
   await until(()=>evaluate("!!window.screenMedia && !byId('sending').hidden"),'screen frames');
-  console.log('Projection started');
+  console.log('Projection started',await evaluate("byId('sending').textContent"));
+  assert.equal(await evaluate("screenMedia.getAudioTracks()[0]?.readyState"),'live');
   await evaluate(`(async()=>{
     const a=window.tx=new RTCPeerConnection(),b=window.rx=new RTCPeerConnection();
     for(const media of [cameraMedia,screenMedia])a.addTrack(media.getVideoTracks()[0],media);
+    a.addTrack(screenMedia.getAudioTracks()[0],screenMedia);
     const gather=async pc=>{
       await pc.setLocalDescription();
       if(pc.iceGatheringState!=='complete')await new Promise(ok=>pc.onicegatheringstatechange=()=>{
@@ -124,7 +127,7 @@ try {
     };
     await b.setRemoteDescription(await gather(a));await a.setRemoteDescription(await gather(b));
     window.screenCount=async()=>[...(await b.getReceivers()[1].getStats()).values()].find(s=>s.type==='inbound-rtp')?.framesDecoded;
-    window.frames=async()=>[...(await rx.getStats()).values()].filter(s=>s.type==='inbound-rtp').map(s=>[s.framesDecoded,s.frameWidth,s.frameHeight]);
+    window.frames=async()=>[...(await rx.getStats()).values()].filter(s=>s.type==='inbound-rtp' && s.kind==='video').map(s=>[s.framesDecoded,s.frameWidth,s.frameHeight]);
   })()`);
   await until(async()=>{
     await evaluate("document.body.style.opacity=document.body.style.opacity==='0.9'?'1':'0.9'");

@@ -21,6 +21,7 @@ let host=!!localKey,local=false,lan=false,started=false,closed=false,locked=fals
 let ws,endpoint,hello,sessionToken,mesh,grid,startTime,ticker,meter,attempt=0,deadline=0,nextAttempt,timeout;
 let users=[],waiting=[],profiles=new Map(),selected=new Set(),unread=0,muted=false;
 let captureRequest,microphoneRequest,sourceVersion=0;
+let captureFormat="";
 let screen=null,mic=null,talking=false,requesting=false,choosing=false,epoch=0,photo='';
 let native=null,platform,joining=false;
 const send=obj=>{if(ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify(obj))};
@@ -158,7 +159,7 @@ function controls(){
  $('share').disabled=choosing||!!(mask&2);$('share').className=screen?'danger':'primary';
  const sound=screen?.audio?.readyState==='live';
  show('sending',!!screen);
- if(screen)txt('sending',sound?'Tela com áudio':'Tela sem áudio');
+ if(screen)txt('sending',(sound?'Tela com áudio':'Tela sem áudio')+(captureFormat?' · '+captureFormat:''));
  native?.indicator(sound?'sound':!!screen,!!mic,!!camera).catch(()=>{});
 }
 function update(){
@@ -446,6 +447,11 @@ function selectSource(){
  if(choosing)return;
  if(window.mobileLume?.screen){
   $('audioMode').replaceChildren();opt('audioMode','none','Sem áudio');
+  for(const [key,id,setting] of [['mobileSize','resolution','height'],['mobileRate','fps','fps']]){
+   $(key).replaceChildren(...Array.from($(id).options,o=>o.cloneNode(true)));
+   $(key).value=prefs[setting];
+  }
+  $('mobileBitrate').value=prefs.bitrate;$('mobileSound').checked=false;
   panel('androidShare');return;
  }
  if(!navigator.mediaDevices?.getDisplayMedia)return toast('Este dispositivo não oferece captura de tela.');
@@ -470,7 +476,12 @@ function selectSource(){
  txt('shareAction',screen?'Escolher nova fonte':'Escolher tela ou janela');
  txt('pickText',screen?'A tela atual continua ao vivo até você confirmar a nova fonte.':'Selecione o áudio. Na próxima etapa, escolha a tela ou janela.');
 };
-$('startProjection').onclick=()=>$('go').onclick();
+$('startProjection').onclick=()=>{
+ prefs.height=Number($('mobileSize').value);prefs.fps=Number($('mobileRate').value);
+ prefs.bitrate=Math.min(100,Math.max(0,Number($('mobileBitrate').value)||0));save();
+ if($('mobileSound').checked){opt('audioMode','playback','Som dos apps');$('audioMode').value='playback'}
+ $('go').onclick();
+};
 $('go').onclick=async()=>{
  if(choosing)return;const old=screen;
  const choice=$('audioMode').value,mode=choice==='omit'?'mix':choice;
@@ -492,8 +503,10 @@ $('go').onclick=async()=>{
    if(screen.audio?.readyState==='ended')screen.audio=null;
    update();
   };
-  result=await capture({...pick,device,surface:mode==='tab'?'browser':'window'},ended,toast,captureRequest.signal,audioChanged);
-  result.isolated=mode==='app'||mode==='mix'&&ids.every(id=>id>0)||pick.mode==='exclude'&&pick.ids[0]===-1||mode==='system'&&platform==='darwin'&&nativeSystem();
+  captureFormat='';
+  const format=text=>{if(generation===epoch){captureFormat=text;controls()}};
+  result=await capture({...pick,device,format,surface:mode==='tab'?'browser':'window'},ended,toast,captureRequest.signal,audioChanged);
+  result.isolated=mode==='playback'||mode==='app'||mode==='mix'&&ids.every(id=>id>0)||pick.mode==='exclude'&&pick.ids[0]===-1||mode==='system'&&platform==='darwin'&&nativeSystem();
   if(closed||generation!==epoch){result.close();return}
   // Swapping keeps the call: the new tracks replace the old ones in place.
   if(old){
