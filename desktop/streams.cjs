@@ -4,9 +4,9 @@ const run=require('node:util').promisify(execFile);
 const read=async(file,...args)=>JSON.parse((await run(file,args,{timeout:4500,windowsHide:true,maxBuffer:1500000})).stdout);
 const {platform}=process;
 async function sessions(exe){
- if(platform==='win32'){
+ if(platform==='win32'||platform==='darwin'){
   const list=await read(exe,'--sessions');
-  return list.filter(x=>x.id>0 && !/lume\.exe|electron\.exe/i.test(x.label));
+  return list.filter(x=>x.id>0 && x.id!==process.pid && !/^(lume|electron)(\b|\.exe)|lume\.exe|electron\.exe/i.test(x.label));
  }
  if(platform!=='linux')return [];
  const [sinks,inputs]=await Promise.all(['sinks','sink-inputs'].map(kind=>read('/usr/bin/pactl','--format=json','list',kind)));
@@ -24,7 +24,7 @@ async function monitor(){
  return {id:-2,monitor:name+'.monitor'};
 }
 function open(exe,item,excluded,output,ended){
- const child=platform==='win32'?spawn(exe,[excluded?'--exclude':'--include',String(item.id)],{windowsHide:true,stdio:['ignore','pipe','ignore']}):
+ const child=(platform==='win32'||platform==='darwin')?spawn(exe,[excluded?'--exclude':'--include',String(item.id)],{windowsHide:true,stdio:['ignore','pipe','ignore']}):
  spawn('/usr/bin/parec',[...(item.id===-2?[]:['--monitor-stream='+item.id]),'--device='+item.monitor,'--format=float32le','--rate=48000','--channels=2','--latency-msec=25','--raw'],{stdio:['ignore','pipe','ignore']});
  let tail=Buffer.alloc(0),stopped=false;
  child.stdout.on('data',buf=>{

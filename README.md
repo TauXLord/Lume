@@ -25,7 +25,7 @@ sudo apt install ./Lume-2b2-Linux-amd64.deb
 ## Arquitetura
 
 - `src/main.rs` contém o servidor Axum/Tokio, os recursos da interface embutidos e as portas distintas para anfitrião e visitantes. A porta administrativa só escuta no loopback. `src/room.rs` mantém a fila, permissões, assinaturas e sessões na memória. `src/lan.rs` usa TLS 1.3 e certificado efêmero. `src/tunnel.rs` confere o hash do helper e acompanha o processo de internet.
-- `desktop/main.cjs` controla a janela, privilégios, consentimento e persistência. `preload.cjs` define o conjunto de chamadas permitidas. `streams.cjs` trata a seleção de áudio e o transporte PCM. `src/system_audio.rs` usa WASAPI no Windows. No Linux, pactl e parec precisam estar disponíveis em /usr/bin.
+- `desktop/main.cjs` controla a janela, privilégios, consentimento e persistência. `preload.cjs` define o conjunto de chamadas permitidas. `streams.cjs` trata a seleção de áudio e o transporte PCM. `src/system_audio.rs` usa WASAPI no Windows e Core Audio Process Taps (`src/macos_audio.m`) no macOS 14.2+. No Linux, pactl e parec precisam estar disponíveis em /usr/bin.
 - `web/rtc.js` conecta os pares necessários. O menor identificador inicia a oferta com vídeo, voz e som compartilhado em trilhas independentes. `web/adaptive.js` trata estatísticas, perda, tempo de ida e volta, limitações de CPU e orçamento por destinatário. `web/view.js` acompanha visibilidade e destaque. Os demais módulos cuidam de captura, áudio, preferências e fluxo da sala.
 - A pasta `tests` contém apenas verificações. Nenhum gerador de áudio, vídeo ou comando de teste é incluído no aplicativo instalado.
 

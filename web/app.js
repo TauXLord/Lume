@@ -299,7 +299,7 @@ async function optionsAudio(){
   device:'Escolha uma entrada virtual que receba apenas o aplicativo desejado. Não selecione o microfone da chamada.',
   mix:'Marque apenas os aplicativos que deseja enviar. Os demais ficam fora da mistura, inclusive aplicativos que abrirem depois.',
   omit:'Marque as fontes que devem ficar de fora. Só as fontes atuais desmarcadas serão enviadas. O Lume fica fora da lista. Novas fontes não entram sozinhas.',
-  exclude:'O Windows permite excluir uma árvore de processos. Para evitar vários aplicativos, use a seleção de fontes.'
+  exclude:'Exclui uma árvore de processos do áudio do sistema. Para evitar vários aplicativos, use a seleção de fontes.'
  }[mode]);txt('pickError','');
  try{
   if(mode==='device'){
@@ -336,7 +336,7 @@ $('share').onclick=async()=>{
  if(native?.processAudio){
   opt('audioMode','mix','Som de aplicativos escolhidos');
   opt('audioMode','omit','Aplicativos ativos com exclusões');
-  if(platform==='win32')opt('audioMode','exclude','Sistema exceto um aplicativo');
+  if(platform==='win32'||platform==='darwin')opt('audioMode','exclude','Sistema exceto um aplicativo');
  }
  opt('audioMode','device','Entrada de áudio dedicada');
  optionsAudio();panel('picker');

@@ -75,3 +75,52 @@ test('interrupção tardia da permissão de tela e microfone',async()=>{
   if(win)globalThis.window=win;else delete globalThis.window;
  }
 });
+
+import {createRequire} from 'node:module';
+import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
+if(process.platform==='darwin'){
+ test('sessões e fluxo PCM no macOS via ponte nativa',async()=>{
+  const req=createRequire(import.meta.url);
+  const streams=req('../desktop/streams.cjs');
+  const dir=mkdtempSync(join(tmpdir(),'lume-streams-'));
+  const mock=join(dir,'mock-lume');
+  writeFileSync(mock,`#!${process.execPath}
+const [,,mode,pid]=process.argv;
+if(mode==='--sessions'){
+ console.log(JSON.stringify([
+  {id:0,label:'Kernel • PID 0'},
+  {id:${process.pid},label:'App • PID ${process.pid}'},
+  {id:101,label:'Lume • PID 101'},
+  {id:102,label:'Electron • PID 102'},
+  {id:103,label:'Lume Helper • PID 103'},
+  {id:201,label:'Google Chrome • PID 201'},
+  {id:202,label:'Discord • PID 202'},
+  {id:203,label:'Volume • PID 203'}
+ ]));
+}else if((mode==='--include'||mode==='--exclude')&&pid==='201'){
+ process.stdout.write(Buffer.alloc(12,1));
+ process.stdout.write(Buffer.alloc(12,2));
+}
+`,{mode:0o755});
+  try{
+   const list=await streams.sessions(mock);
+   assert.deepEqual(list,[
+    {id:201,label:'Google Chrome • PID 201'},
+    {id:202,label:'Discord • PID 202'},
+    {id:203,label:'Volume • PID 203'}
+   ]);
+   for(const excluded of [false,true]){
+    const chunks=[];
+    await new Promise(resolve=>{
+     streams.open(mock,{id:201},excluded,(id,buf)=>{chunks.push([id,buf.length])},id=>{assert.equal(id,201);resolve()});
+    });
+    assert.deepEqual(chunks,[[201,8],[201,16]]);
+   }
+  }finally{
+   rmSync(dir,{recursive:true,force:true});
+  }
+ });
+}

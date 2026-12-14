@@ -7,6 +7,10 @@ const streams=require('./streams.cjs');
 app.enableSandbox();
 app.setName('Lume');
 const win32=process.platform==='win32',mac=process.platform==='darwin';
+const winTap=win32&&Number(os.release().split('.')[2])>=20348;
+const darwinVer=mac?os.release().split('.').map(Number):[0,0];
+const macTap=mac&&(darwinVer[0]>23||(darwinVer[0]===23&&darwinVer[1]>=2));
+const canExclude=winTap||macTap,processAudio=process.platform==='linux'||canExclude;
 const root=app.isPackaged?process.resourcesPath:path.join(__dirname,'runtime');
 const exe=path.join(root,'bin','lume'+(win32?'.exe':''));
 let audioTicket, audioEpoch=0, sourceRequest=0, soundRequest=0;
@@ -63,7 +67,7 @@ function register(){
   if(mode==='system'&&!win32&&!mac)return false;
   if(['mix','exclude'].includes(mode)){
    if(!ids.length||new Set(ids).size!==ids.length)return false;
-   if(mode==='exclude'&&(!win32||ids.length!==1))return false;
+   if(mode==='exclude'&&(!canExclude||ids.length!==1))return false;
    const whole=process.platform==='linux'&&mode==='mix'&&ids.length===1&&ids[0]===-2;
    if(!whole&&ids.some(id=>!(id===-1&&mode==='exclude')&&!playing.some(p=>p.id===id)))return false;
   }
@@ -79,12 +83,12 @@ function register(){
   if(generation!==audioEpoch)throw Error('Cancelado');
   const items=[...new Set(ids)].map(id=>{
    if(whole)return monitor;
-   if(id===-1&&mode==='exclude'&&win32)return {id:process.pid};
+   if(id===-1&&mode==='exclude'&&canExclude)return {id:process.pid};
    const item=allowed.find(x=>x.id===id&&playing.some(p=>p.id===x.id&&p.label===x.label));
    if(!item)throw Error('O aplicativo de áudio foi fechado');
    return item;
   });
-  if(mode==='exclude'&&(!win32||items.length!==1))throw Error('Exclusão indisponível');
+  if(mode==='exclude'&&(!canExclude||items.length!==1))throw Error('Exclusão indisponível');
   const tell=(id,data)=>{if(generation===audioEpoch&&win&&!win.isDestroyed())win.webContents.send('pcm',id,data)};
   jobs=items.map(x=>streams.open(exe,x,mode==='exclude',tell,id=>tell(id,null)));
  });
@@ -144,9 +148,10 @@ async function boot(){
 }
 function fatal(){dialog.showErrorBox('Lume','Não foi possível iniciar o núcleo local. Confira a instalação e abra o Lume novamente.');app.quit()}
 app.whenReady().then(async()=>{
+ if(mac&&!app.isPackaged){const macIcon=path.join(__dirname,'..','Lume.icns');if(fs.existsSync(macIcon))app.dock?.setIcon(macIcon)}
  Menu.setApplicationMenu(null);register();
  const s=session.fromPartition('lume-'+randomUUID());configure(s);
- win=new BrowserWindow({width:1220,height:810,minWidth:740,minHeight:540,backgroundColor:'#090d16',title:'Lume',autoHideMenuBar:true,icon:path.join(__dirname,'icon.png'),webPreferences:{additionalArguments:process.platform==='linux'||(win32&&Number(os.release().split('.')[2])>=20348)?['--lume-process-audio']:[],preload:path.join(__dirname,'preload.cjs'),session:s,sandbox:true,nodeIntegration:false,contextIsolation:true,webSecurity:true,devTools:!app.isPackaged,spellcheck:false}});
+ win=new BrowserWindow({width:1220,height:810,minWidth:740,minHeight:540,backgroundColor:'#090d16',title:'Lume',autoHideMenuBar:true,icon:path.join(__dirname,'icon.png'),webPreferences:{additionalArguments:processAudio?['--lume-process-audio']:[],preload:path.join(__dirname,'preload.cjs'),session:s,sandbox:true,nodeIntegration:false,contextIsolation:true,webSecurity:true,devTools:!app.isPackaged,spellcheck:false}});
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  for(const k of ['will-navigate','will-attach-webview','will-redirect','page-title-updated'])win.webContents.on(k,e=>e.preventDefault());
  win.webContents.on('did-start-navigation',(_e,d)=>{if(d.isMainFrame&&!d.isSameDocument)stop()});
