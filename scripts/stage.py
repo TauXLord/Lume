@@ -1,7 +1,40 @@
 """Package one desktop app. Use a clean Electron distribution, preserving symlinks."""
-import argparse, shutil, plistlib, subprocess, hashlib, re
+import argparse, shutil, plistlib, subprocess, hashlib, re, sys, tempfile
 from pathlib import Path
 src=Path(__file__).resolve().parents[1]
+def find_actool():
+    if sys.platform!='darwin':return None
+    found=shutil.which('actool')
+    if found:return found
+    try:
+        out=subprocess.check_output(['xcrun','--find','actool'],stderr=subprocess.DEVNULL,text=True).strip()
+        if out and Path(out).is_file():return out
+    except Exception:pass
+    xcode=Path('/Applications/Xcode.app/Contents/Developer/usr/bin/actool')
+    return str(xcode) if xcode.is_file() else None
+def stage_mac_icons(res):
+    (res/'electron.icns').unlink(missing_ok=True)
+    bundle=src/'Lume.icon'
+    actool=find_actool() if bundle.is_dir() else None
+    compiled=False
+    if bundle.is_dir() and actool:
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                subprocess.check_call([
+                    actool,str(bundle),'--compile',str(res),
+                    '--output-format','human-readable-text',
+                    '--output-partial-info-plist',str(Path(tmp)/'partial.plist'),
+                    '--app-icon','Lume','--include-all-app-icons',
+                    '--enable-on-demand-resources','NO','--development-region','en',
+                    '--target-device','mac','--minimum-deployment-target','15.0',
+                    '--platform','macosx'
+                ])
+                compiled=(res/'Assets.car').is_file() and (res/'Lume.icns').is_file()
+            except subprocess.CalledProcessError:
+                print('Aviso: actool falhou; usando Assets.car e Lume.icns pré-compilados.',file=sys.stderr)
+    if not compiled:
+        shutil.copy2(src/'Lume.icns',res/'Lume.icns')
+        if (src/'Assets.car').is_file():shutil.copy2(src/'Assets.car',res/'Assets.car')
 parser=argparse.ArgumentParser()
 parser.add_argument('target',choices=['linux','win32-x64','darwin-arm64','darwin-x64'])
 parser.add_argument('electron',type=Path)
@@ -24,7 +57,7 @@ if mac:
     bundle=app/'Contents'
     res=bundle/'Resources'
     (bundle/'MacOS/Electron').rename(bundle/'MacOS/Lume')
-    shutil.copy2(src/'Lume.icns',res/'Lume.icns')
+    stage_mac_icons(res)
 else:
     shutil.copytree(args.electron,dest,symlinks=True)
     app=dest/('Lume.exe' if win else 'lume-desktop')
@@ -52,6 +85,7 @@ if mac:
     d=plistlib.loads(info.read_bytes())
     d.update(CFBundleName='Lume',CFBundleDisplayName='Lume',CFBundleExecutable='Lume',
          CFBundleIdentifier='app.lume.desktop',CFBundleIconFile='Lume.icns',
+         **({'CFBundleIconName':'Lume'} if (res/'Assets.car').is_file() else {}),
          CFBundleShortVersionString='2.0.0',CFBundleVersion='2.0.0.2',
          LSApplicationCategoryType='public.app-category.social-networking',LSMinimumSystemVersion='15.0',
          NSMicrophoneUsageDescription='O Lume usa a entrada de áudio que você escolheu para conversar ou transmitir som.',
@@ -61,6 +95,7 @@ if mac:
          NSAppTransportSecurity={'NSAllowsLocalNetworking':True},
          ElectronAsarIntegrity={'Resources/app.asar':{'algorithm':'SHA256','hash':digest}})
     for k in ['NSCameraUsageDescription','NSBluetoothAlwaysUsageDescription']:d.pop(k,None)
+    if not (res/'Assets.car').is_file():d.pop('CFBundleIconName',None)
     info.write_bytes(plistlib.dumps(d))
     for helper in (bundle/'Frameworks').glob('Electron Helper*.app'):
         old=helper.stem

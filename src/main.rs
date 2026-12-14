@@ -1,6 +1,6 @@
 mod lan;
 mod room;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod system_audio;
 mod tunnel;
 
@@ -407,7 +407,7 @@ fn launch(url: &str) -> bool {
 }
 #[tokio::main(worker_threads = 2)]
 async fn main() -> std::io::Result<()> {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     {
         let args: Vec<_> = std::env::args().collect();
         if matches!(
