@@ -54,19 +54,23 @@ fn valid_url(value: &str, image: bool) -> bool {
 
 impl Presence {
     fn activity(&self) -> Option<Value> {
-        let details=match self.mode.as_str(){
-            "screen"=>"Transmitindo a tela pelo Lume",
-            "watch"=>"Assistindo a uma transmissão",
-            "camera"=>"Em videochamada",
-            "call"=>"Em chamada de voz",
-            _=>return None,
+        // SET_ACTIVITY over Discord RPC does not support the Streaming type.
+        // Use Watching for both sides of a screen share and distinguish them in details.
+        const PLAYING: u8 = 0;
+        const WATCHING: u8 = 3;
+        let (kind, details) = match self.mode.as_str() {
+            "screen" => (WATCHING, "🔴 Transmitindo a tela ao vivo"),
+            "watch" => (WATCHING, "Assistindo a uma transmissão"),
+            "camera" => (PLAYING, "Em videochamada"),
+            "call" => (PLAYING, "Em chamada de voz"),
+            _ => return None,
         };
         let mut buttons=Vec::new();
         if let Some(url)=self.invite.as_deref().filter(|v| valid_url(v,false)) {
             buttons.push(json!({"label":if self.mode=="screen" {"Assistir no Lume"} else {"Entrar na sala"},"url":url}));
         }
         buttons.push(json!({"label":"Baixar Lume","url":DOWNLOAD}));
-        let mut activity=json!({"type":if self.mode=="watch" {3} else {0},
+        let mut activity=json!({"type":kind,
             "details":details,"buttons":buttons,
             "assets":{"large_image":"lume","large_text":"Lume"}});
         let now=SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
@@ -215,6 +219,37 @@ async fn run(mut rx:watch::Receiver<Option<Presence>>,report:watch::Sender<&'sta
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn screen_presence_uses_watching_and_preserves_actions() {
+        let invite = "https://host.trycloudflare.com/#i=0123456789ABCDEF";
+        let preview = format!("https://host.trycloudflare.com/preview/{}.jpg", "a".repeat(48));
+        let mut p = Presence {
+            client_id: default_id(),
+            mode: "screen".into(),
+            participants: Some(2),
+            start: 1,
+            invite: Some(invite.into()),
+            preview: Some(preview.clone()),
+        };
+        let live = p.activity().unwrap();
+        assert_eq!(live["type"], 3);
+        assert_eq!(live["details"], "🔴 Transmitindo a tela ao vivo");
+        assert_eq!(live["state"], "2 participantes");
+        assert_eq!(live["timestamps"]["start"], 1);
+        assert_eq!(live["assets"]["large_image"], preview);
+        assert_eq!(live["buttons"], json!([
+            {"label":"Assistir no Lume","url":invite},
+            {"label":"Baixar Lume","url":DOWNLOAD}
+        ]));
+        for (mode, kind) in [("watch", 3), ("call", 0), ("camera", 0)] {
+            p.mode = mode.into();
+            let other = p.activity().unwrap();
+            assert_eq!(other["type"], kind);
+            assert_ne!(other["details"], live["details"]);
+            assert_eq!(other["assets"]["large_image"], "lume");
+        }
+    }
+
     #[test]
     fn restrict_public_links(){
         assert!(valid_url("https://host.trycloudflare.com/#i=0123456789ABCDEF",false));

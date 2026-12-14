@@ -73,6 +73,7 @@ try{
  assert.equal(await a.isDisabled('#discordImage'),true);
  await a.check('#discord');
  await a.waitForFunction(()=>document.querySelector('#discordStatus').textContent.includes('enviada'),null,{timeout:12000});
+ assert.equal(activities[0].type,0);
  assert.equal(activities[0].details,'Em chamada de voz');
  assert.deepEqual(activities[0].buttons,[{label:'Baixar Lume',url:'https://github.com/TauXLord/Lume/releases'}]);
  assert.deepEqual(activities[0].assets,{large_image:'lume',large_text:'Lume'});
@@ -152,6 +153,13 @@ try{
  assert.equal(await b.locator('#grid video').count(),0);
  await a.click('#options');await a.click('#sharing');await a.selectOption('#previewMode','off');
  await b.waitForFunction(()=>!document.querySelector('#roster .still'));
+ await a.check('#discord');
+ await a.waitForFunction(()=>document.querySelector('#discordStatus').textContent.includes('enviada'),null,{timeout:12000});
+ assert.equal(activities.at(-1).type,3);
+ assert.equal(activities.at(-1).details,'🔴 Transmitindo a tela ao vivo');
+ assert.equal(activities.at(-1).assets.large_image,'lume');
+ await a.uncheck('#discord');
+ console.log('OK • transmissão usa Assistindo no Discord sem publicar a imagem');
  await a.click('#close');
  console.log('OK • prévia disponível sem assistir e removida ao ocultar');
  const watch=b.getByRole('button',{name:'Assistir'});await watch.first().click();
