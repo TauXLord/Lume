@@ -1,6 +1,6 @@
 # Histórico do Lume
 
-## 2.0.0-beta.11 — em avaliação
+## 2.0.0-beta.11 — pré-lançamento
 
 - Android com resolução, FPS e limite de bitrate por espectador. Transporte local H.264 em hardware compatível, ajuste térmico e modo de compatibilidade. Áudio de mídia e jogos opcional no Android 10 ou posterior.
 - Correção de escala de transmissão em retrato. A captura respeita os limites da fonte.

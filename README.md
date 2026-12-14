@@ -2,21 +2,21 @@
 
 Converse por voz e vídeo, compartilhe a tela e troque mensagens em salas privadas com seus amigos.
 
-## [⬇ Baixar a versão mais recente do Lume](https://github.com/TauXLord/Lume/releases)
+## Baixe o Lume Beta 11
 
-Abra a primeira versão publicada e escolha o arquivo do seu aparelho. **Não precisa baixar o código-fonte** nem instalar ferramentas de programação.
+Escolha **um arquivo** para o seu aparelho. Os links abaixo já apontam para os instaladores. Você pode ignorar a lista de arquivos técnicos no fim da página.
 
-### Downloads diretos da Beta 9
-
-| Seu aparelho | Baixar | Como instalar |
+| Seu aparelho | Download | Como instalar |
 | --- | --- | --- |
-| Windows 10 ou 11 • 64 bits | [Windows](https://github.com/TauXLord/Lume/releases/download/v2.0.0-beta.9/Lume_2.0.0-beta.9_x64-setup.exe) | Abra o instalador e siga as instruções. |
-| Mac • chip Apple M1, M2, M3 ou mais novo | [Mac com chip Apple](https://github.com/TauXLord/Lume/releases/download/v2.0.0-beta.9/Lume_2.0.0-beta.9_aarch64.dmg) | Abra o arquivo e arraste o Lume para Aplicativos. |
-| Mac • processador Intel | [Mac Intel](https://github.com/TauXLord/Lume/releases/download/v2.0.0-beta.9/Lume_2.0.0-beta.9_x64.dmg) | Abra o arquivo e arraste o Lume para Aplicativos. |
-| Ubuntu 24.04 ou Debian 13 • 64 bits | [Linux](https://github.com/TauXLord/Lume/releases/download/v2.0.0-beta.9/Lume_2.0.0-beta.9_amd64.deb) | Abra o pacote com o instalador do sistema. |
-| Android | [APK de teste](https://github.com/TauXLord/Lume/releases/download/v2.0.0-beta.9/app-debug.apk) | Experimental. Ainda sem distribuição pela loja. |
+| Windows 10 ou 11 de 64 bits | **[Baixar para Windows](https://github.com/TauXLord/Lume/releases/download/v2.0.0-beta.11/Lume-Windows-64bits-Instalar.exe)** | Abra o instalador e siga as instruções. |
+| Mac com chip Apple (M1 ou posterior) | **[Baixar para Mac com chip Apple](https://github.com/TauXLord/Lume/releases/download/v2.0.0-beta.11/Lume-Mac-Apple-Silicon.dmg)** | Abra o DMG e arraste o Lume para Aplicativos. |
+| Mac com processador Intel | **[Baixar para Mac Intel](https://github.com/TauXLord/Lume/releases/download/v2.0.0-beta.11/Lume-Mac-Intel.dmg)** | Abra o DMG e arraste o Lume para Aplicativos. |
+| Ubuntu 24.04 ou Debian 13 de 64 bits | **[Baixar para Linux](https://github.com/TauXLord/Lume/releases/download/v2.0.0-beta.11/Lume-Linux-Ubuntu-Debian-64bits.deb)** | Abra o pacote DEB no instalador do sistema. |
+| Android | **[Baixar APK de teste](https://github.com/TauXLord/Lume/releases/download/v2.0.0-beta.11/Lume-Android-Teste.apk)** | Use o instalador do Android. O app aparece como **Lume Beta 11**. |
 
-**Qual é o meu Mac?** Abra o menu Apple e escolha **Sobre Este Mac**. Veja se aparece **Chip Apple** ou **Processador Intel**. Requer macOS 15 ou superior.
+**Qual é o meu Mac?** Abra o menu Apple → Sobre Este Mac. Confira se aparece “Chip Apple” ou “Processador Intel”. Os dois instaladores exigem macOS 15 ou superior.
+
+[Página da Beta 11](https://github.com/TauXLord/Lume/releases/tag/v2.0.0-beta.11) · [Todas as versões](https://github.com/TauXLord/Lume/releases)
 
 O Lume está em testes. O Windows ainda não tem certificado de editor e o Mac ainda não tem notarização. Respeite os avisos de segurança do sistema. iPhone e iPad ainda não têm instalador público.
 
@@ -29,7 +29,7 @@ O Lume está em testes. O Windows ainda não tem certificado de editor e o Mac a
 
 O anfitrião precisa manter o Lume aberto. O vídeo e o áudio usam WebRTC. Na internet, o túnel temporário transporta sinalização, chat e, quando habilitadas, miniaturas. Participantes em conexão direta podem ver o endereço IP uns dos outros.
 
-## Em desenvolvimento • Beta 11
+## Novidades da Beta 11
 
 No Android, você pode escolher a resolução, os FPS e o limite de dados por espectador ao compartilhar a tela. No computador, abra **Áudio e desempenho → Prévias e Discord** para exibir sua atividade. A imagem da tela e a publicação do convite exigem permissões separadas.
 
@@ -37,7 +37,7 @@ No Android, você pode escolher a resolução, os FPS e o limite de dados por es
 
 ### Melhorias da Beta 10
 
-A versão em revisão traz convites com opção de download, perfil sem cadastro, zoom nas transmissões, novo seletor de áudio e atualizações em uma única lista automática. A disponibilidade do som de aplicativos e da captura depende do sistema.
+A Beta 11 também traz convites com opção de download, perfil sem cadastro, zoom nas transmissões, novo seletor de áudio e atualizações em uma única lista automática. A disponibilidade do som de aplicativos e da captura depende do sistema.
 
 [Novidades](CHANGELOG.md) · [Compilar e instalar](docs/PLATAFORMAS.md) · [Dados e backup](docs/OPERACAO.md) · [Arquitetura e testes](docs/DESENVOLVIMENTO.md)
 

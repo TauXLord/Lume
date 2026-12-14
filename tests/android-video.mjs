@@ -132,6 +132,12 @@ try {
       return pc.localDescription;
     };
     await b.setRemoteDescription(await gather(a));await a.setRemoteDescription(await gather(b));
+    // Consume the received track like the real player. Some WebViews skip
+    // playout (and report zero totalAudioEnergy) without an attached sink.
+    window.monitorAudio=document.createElement('audio');
+    monitorAudio.srcObject=new MediaStream([b.getReceivers().find(r=>r.track.kind==='audio').track]);
+    document.body.append(monitorAudio);
+    monitorAudio.play().catch(e=>window.issues.push(e.name));
     window.screenCount=async()=>[...(await b.getReceivers()[1].getStats()).values()].find(s=>s.type==='inbound-rtp')?.framesDecoded;
     window.frames=async()=>[...(await rx.getStats()).values()].filter(s=>s.type==='inbound-rtp' && s.kind==='video').map(s=>[s.framesDecoded,s.frameWidth,s.frameHeight]);
   })()`);
@@ -149,9 +155,14 @@ try {
   await until(async()=> (await evaluate('audioStats()')).some(([packets])=>packets>10),'audio packets');
   await wait(3600);
   console.log('PCM [packets, peak]',await evaluate('[pcmCount,pcmPeak]'));
+  console.log('Audio sender, receiver and player',await evaluate(`(async()=>[
+    [...(await tx.getStats()).values()].filter(s=>s.kind==='audio' && s.type==='media-source').map(s=>[s.totalAudioEnergy,s.totalSamplesDuration]),
+    [...(await rx.getStats()).values()].filter(s=>s.kind==='audio' && s.type==='inbound-rtp').map(s=>[s.bytesReceived,s.totalSamplesReceived,s.totalSamplesDuration]),
+    [monitorAudio.paused,monitorAudio.currentTime],window.issues
+  ])()`));
   const sound=await evaluate('audioStats()');
   console.log('Playback receiver [packets, energy]',sound);
-  if(!sound.some(([,energy])=>energy>0.00001))console.warn('::warning::Áudio sem energia mensurável no emulador.');
+  assert.ok(sound.some(([,energy])=>energy>0.00001),'Áudio sem energia mensurável no emulador.');
   // The system screen (not a camera) should keep moving while Lume is backgrounded.
   shell('am','start','-W','-a','android.settings.SETTINGS');
   await wait(1500);

@@ -1,7 +1,8 @@
 # Tests every push and builds the installers and the mobile apps. A tag such
-# as v2.0.0-beta.10 also creates a draft pre-release with the installers, their
+# as v2.0.0-beta.11 also creates a draft pre-release with the installers, their
 # SHA-256 and latest.json for the in-app updater. Publishing the draft is a
-# manual step: drafts never reach the updater.
+# manual step except for the authorized, one-off creation of release/beta-11.
+# Future pushes to that branch cannot automatically publish a new version.
 name: Lume
 
 on:
@@ -12,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: "Versão do rascunho de lançamento, por exemplo v2.0.0-beta.10 (vazio: só compila)"
+        description: "Versão do rascunho de lançamento, por exemplo v2.0.0-beta.11 (vazio: só compila)"
         required: false
         default: ""
 
@@ -146,7 +147,7 @@ jobs:
         working-directory: desktop
         shell: bash
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev/beta-10' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev/beta-10' || github.ref == 'refs/heads/release/beta-11' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         run: |
           npm ci --ignore-scripts
@@ -233,7 +234,7 @@ jobs:
 
   video-android:
     name: Vídeo no Android 15
-    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/heads/mobile/') || github.ref == 'refs/heads/dev/beta-11')
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/heads/mobile/') || github.ref == 'refs/heads/dev/beta-11' || github.ref == 'refs/heads/release/beta-11')
     needs: android
     runs-on: ubuntu-24.04
     timeout-minutes: 14
@@ -289,7 +290,7 @@ jobs:
     # Same-repository draft pushes already build these packages.
     if: (github.event_name != 'push' || !startsWith(github.ref, 'refs/heads/mobile/')) && (github.event_name != 'pull_request' || !github.event.pull_request.draft || github.event.pull_request.head.repo.full_name != github.repository)
     name: iOS (simulador)
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
@@ -307,7 +308,7 @@ jobs:
 
   prepare:
     name: Validar assinaturas e preparar downloads
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev/beta-10' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev/beta-10' || github.ref == 'refs/heads/release/beta-11' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
     needs: [test, bundle, android, ios]
     runs-on: ubuntu-24.04
     steps:
@@ -357,3 +358,64 @@ jobs:
           fi
           sed "s|@TAG@|$TAG|g" docs/NOTAS.md > notes.md
           gh release create "$TAG" dist/* --target "${{ github.sha }}" --draft --prerelease --title "Lume $TAG" --notes-file notes.md
+
+  beta11:
+    name: Publicar e conferir a Beta 11
+    if: >-
+      github.repository == 'TauXLord/Lume' &&
+      github.event_name == 'push' && github.event.created &&
+      github.ref == 'refs/heads/release/beta-11' &&
+      startsWith(github.event.head_commit.message, 'release: publicar Lume 2.0.0-beta.11 como pre-release')
+    needs: [prepare, video-android]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          name: Downloads-Lume
+          path: dist
+      - name: Validar arquivos e publicar somente como pré-lançamento
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v2.0.0-beta.11
+        run: |
+          set -euo pipefail
+          test "$(jq -r .version desktop/tauri.conf.json)" = "${TAG#v}"
+          test "$(jq -r .version dist/latest.json)" = "${TAG#v}"
+          (cd dist && sha256sum --check SHA256SUMS.txt)
+          sed "s|@TAG@|$TAG|g" docs/NOTAS.md > notes.md
+          # Keep the two duplicate Mac ZIPs in Actions only.
+          mkdir public
+          cp dist/*.dmg dist/*.apk dist/*.exe dist/*.deb dist/*.tar.gz dist/*.sig dist/latest.json public/
+          (cd public && sha256sum * > ../sums && mv ../sums SHA256SUMS.txt)
+          python3 - <<'PY'
+          import json, pathlib, re
+          assets = pathlib.Path('public')
+          prefix = 'https://github.com/TauXLord/Lume/releases/download/v2.0.0-beta.11/'
+          links = re.findall(re.escape(prefix) + r'([^)]*)[)]', pathlib.Path('notes.md').read_text())
+          assert len(set(links)) == 5 and all((assets / f).is_file() for f in links)
+          updates = json.loads((assets / 'latest.json').read_text())['platforms']
+          assert len(updates) == 8
+          for item in updates.values():
+              assert item['url'].startswith(prefix)
+              path = assets / item['url'].removeprefix(prefix)
+              assert path.is_file() and path.with_suffix(path.suffix+'.sig').read_text().strip() == item['signature']
+          PY
+          if gh release view "$TAG" >/dev/null 2>&1 || git ls-remote --exit-code origin "refs/tags/$TAG" >/dev/null; then
+            echo "::error::Esta versão já existe. Nenhum arquivo será substituído."
+            exit 1
+          fi
+          gh release create "$TAG" public/* --target "$GITHUB_SHA" --draft --prerelease --title 'Lume Beta 11 • Android, prévias e Discord' --notes-file notes.md
+          gh release view "$TAG" --json databaseId,isDraft,isPrerelease,targetCommitish > draft.json
+          jq -e --arg sha "$GITHUB_SHA" '.isDraft and .isPrerelease and .targetCommitish == $sha' draft.json
+          rid="$(jq -er '.databaseId' draft.json)"
+          gh release download "$TAG" --dir check
+          diff -qr public check
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$rid" -F draft=false -F prerelease=true -f make_latest=false -f target_commitish="$GITHUB_SHA" > published.json
+          jq -e --arg tag "$TAG" '.tag_name == $tag and .prerelease and (.draft | not) and (.assets | length == 13)' published.json
+          jq -r '.html_url, (.assets[] | .name)' published.json
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"

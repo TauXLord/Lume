@@ -1,6 +1,6 @@
 """Writes latest.json, the file the app's updater reads from a GitHub release.
 
-Usage: python scripts/latest.py dist v2.0.0-beta.10
+Usage: python scripts/latest.py dist v2.0.0-beta.11
 
 Each platform points at one package of the same release and carries the
 minisign signature made in CI. The app checks that signature against the
@@ -37,7 +37,7 @@ def main(folder: str, tag: str) -> None:
         platforms.setdefault(key.rsplit("-", 1)[0], platforms[key])
     latest = {
         "version": tag[1:],
-        "notes": "Veja as notas da versão no GitHub.",
+        "notes": f"Notas da versão e instruções de instalação em https://github.com/{REPO}/releases/tag/{tag}",
         "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "platforms": platforms,
     }
