@@ -12,7 +12,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.concurrent.atomic.AtomicInteger;
 
-// One outstanding frame per source. No HTTP listener, files, Base64 or JS polling.
+// One raw frame, up to four compressed frames and four audio packets per source. No HTTP listener, files, Base64 or JS polling.
 final class FramePort {
     private static final Uri ORIGIN = Uri.parse("https://localhost");
     private static final int HEADER = 20;

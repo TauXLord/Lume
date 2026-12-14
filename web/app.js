@@ -240,7 +240,7 @@ function message(m){
   ticker=setInterval(metrics,1000);meter=setInterval(()=>{mesh?.activity();if(mesh)levels(mesh,me,talking)},300);
   lastProfile=0;announce();controls();break;
  case 'invite':
-  if(currentInvite&&currentInvite!==m.url)txt('inviteText','Convite renovado. O anterior foi invalidado.');
+  if(currentInvite&&currentInvite!==m.url)txt('inviteText','Convite renovado. O anterior foi invalidado. Para publicar o novo no Discord, autorize novamente.');
   currentInvite=m.url;social.update();$('link').value=lan?code(m.url):m.url;break;
  case 'queue':
   if(m.people.length>waiting.length){cue('request');tab(false);toast('Novo pedido de entrada. Confira o código antes de aceitar.')}

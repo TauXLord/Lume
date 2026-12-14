@@ -21,6 +21,7 @@ final class SurfaceEncoder implements AutoCloseable {
     private volatile boolean closed;
     private byte[] config;
     private boolean sync=true;
+    private long nextSyncRequest;
     private final int width, height;
     private final Runnable watchdog;
     private final Handler worker;
@@ -88,7 +89,20 @@ final class SurfaceEncoder implements AutoCloseable {
         }
         boolean key=(flags & MediaCodec.BUFFER_FLAG_KEY_FRAME)!=0;
         if (!key && sync) return;
-        if (!port.reserveVideo()) { sync=true; return; }
+        if (!port.reserveVideo()) {
+            // A skipped reference frame invalidates deltas until the next key.
+            // Ask for an early key, at most four times a second under load.
+            sync=true;
+            long now=android.os.SystemClock.elapsedRealtime();
+            if (now>=nextSyncRequest) {
+                nextSyncRequest=now+250;
+                android.os.Bundle params=new android.os.Bundle();
+                params.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME,0);
+                try { codec.setParameters(params); }
+                catch (RuntimeException ignored) { /* periodic key frame */ }
+            }
+            return;
+        }
         sync=false;
         int extra=key && config!=null ? config.length:0;
         ByteBuffer out=ByteBuffer.allocate(20+extra+data.remaining()).order(ByteOrder.LITTLE_ENDIAN);

@@ -110,3 +110,46 @@ test('Fechar a prévia durante a permissão impede o início tardio da câmera',
   assert.equal(requested,false);
   assert.equal(nodes.publishVideo.disabled,true);
 });
+
+test('Android mantém o envio em RGBA quando o decodificador H.264 recusa o formato',async t=>{
+  const {plugin,frame,mobile,stopped,ack}=setup(t);
+  class Decoder {
+    state='unconfigured';
+    configure(){throw Error('formato incompatível')}
+    close(){this.state='closed'}
+  }
+  for(const [key,value] of Object.entries({VideoDecoder:Decoder,EncodedVideoChunk:class {}})){
+    const old=Object.getOwnPropertyDescriptor(globalThis,key);
+    t.after(()=>old?Object.defineProperty(globalThis,key,old):delete globalThis[key]);
+    globalThis[key]=window[key]=value;
+  }
+  let fallbacks=0;
+  plugin.fallback=async({id})=>{fallbacks++;queueMicrotask(()=>frame(id))};
+  plugin.start=async({id,hardware,height,fps})=>{
+    assert.deepEqual([hardware,height,fps],[true,2160,120]);
+    const packet=new Uint32Array([0x31435641,id,3840,2160,1,0]);
+    window.dispatchEvent(new MessageEvent('message',{data:packet.buffer}));
+  };
+  const media=await mobile.screen({height:2160,fps:120});
+  assert.equal(fallbacks,1);
+  assert.equal(media.getVideoTracks()[0].readyState,'live');
+  assert.deepEqual(ack,[1,1]);
+  stop(media);
+  assert.deepEqual(stopped,[1]);
+});
+
+test('Áudio de aplicativos limita a fila e preserva os dois canais',async t=>{
+  const vm=await import('node:vm');
+  const {readFileSync}=await import('node:fs');
+  let player;
+  vm.runInNewContext(readFileSync(new URL('../web/pcm.js',import.meta.url),'utf8'),{
+    AudioWorkletProcessor:class {port={}},
+    registerProcessor(name,Processor){assert.equal(name,'lume-pcm');player=new Processor()}
+  });
+  player.port.onmessage({data:new Float32Array(16384).fill(.25)});
+  player.port.onmessage({data:[.5,-.5,NaN,.75]});
+  const a=new Float32Array(8192),b=new Float32Array(8192);
+  player.process([],[[a,b]]);
+  assert.deepEqual([a.at(-2),b.at(-2),a.at(-1),b.at(-1)],[.5,-.5,0,.75]);
+  assert.equal(player.n,0);
+});

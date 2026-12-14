@@ -31,7 +31,8 @@ export async function capture({mode,ids,device,surface,format},ended,warn,signal
  if((mode==='tab'&&actual!=='browser')||(mode==='window'&&actual!=='window')){
  throw Error('A superfície escolhida não corresponde ao áudio solicitado.');
  }
- if(!mobile)try{await sizing(track)}catch{warn('O sistema não aceitou todos os limites de captura.')}
+ if(mobile){try{track.contentHint=Number(prefs.fps)>=24?'motion':'detail'}catch{}}
+ else try{await sizing(track)}catch{warn('O sistema não aceitou todos os limites de captura.')}
  check();
  let audio=null;
  const audioLost=remaining=>{

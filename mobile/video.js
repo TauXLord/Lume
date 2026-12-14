@@ -1,4 +1,4 @@
-// Android delivers raw RGBA directly to this WebView. Only the existing
+// Android delivers RGBA, H.264 and PCM directly to this WebView. Only the existing
 // WebRTC senders can publish the resulting tracks to the room.
 export function androidVideo(plugin) {
   const sessions = new Map();

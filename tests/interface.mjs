@@ -217,8 +217,9 @@ test('Discord só divulga contagem, convite ou imagem quando autorizados',()=>{
  assert.equal(activity(state,{}),null);
  const basic=activity(state,{discord:true});
  assert.equal(basic.invite,null);assert.equal(basic.preview,null);assert.equal(basic.participants,null);
- const options={discord:true,discordCount:true,shareInvite:true,publicFrame:true,previewMode:'blur'};
+ const options={discord:true,discordCount:true,shareInvite:state.invite,publicFrame:true,previewMode:'blur'};
  const full=activity(state,options);
+ assert.equal(activity({...state,invite:state.invite.replace('ABCDEF','uvwxyz')},options).invite,null);
  assert.equal(full.invite,state.invite);assert.equal(full.preview,state.frame);assert.equal(full.participants,3);
  for(const partial of [{host:false},{locked:true},{invite:'https://wrong.com/'},{invite:'http://127.0.0.1:3000/#h=secret'}]){
   const safe=activity({...state,...partial},options);

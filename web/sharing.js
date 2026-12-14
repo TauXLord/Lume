@@ -11,7 +11,7 @@ export function activity(state,options) {
   return {
     clientId,mode,start,
     participants:options.discordCount?participants:null,
-    invite:allow&&options.shareInvite?invite:null,
+    invite:allow&&options.shareInvite===invite?invite:null,
     preview:allow&&screen&&options.publicFrame&&options.previewMode!=='off'&&
       frame?.startsWith(invite.split('/#')[0]+'/preview/')?frame:null,
   };
@@ -58,13 +58,14 @@ export function sharing(read,send,redraw) {
   const images=new Map();
   let lastSent=0;
   let supported=false,frame='',last='null',started=0,previous='',generation=0,timer;
-  let shareInvite=false,publicFrame=false,source=null;
+  let shareInvite='',publicFrame=false,source=null;
   const allowed=()=>supported&&['blur','show'].includes(prefs.previewMode);
   const exposed=s=>!!(publicFrame&&s.host&&!s.locked&&prefs.discord&&!prefs.private&&s.clientId&&urlPattern.test(s.invite));
   function update(){
     const s=read();
+    if(shareInvite!==s.invite)shareInvite='';
     if(!s.connected||s.locked||prefs.private||!prefs.discord){
-      shareInvite=false;
+      shareInvite='';
       if(publicFrame){publicFrame=false;reset()}
     }
     const value=activity({...s,frame},{...prefs,shareInvite,publicFrame});
@@ -133,7 +134,7 @@ export function sharing(read,send,redraw) {
   }
   function close(){
     for(const id of images.keys())forget(id);
-    supported=false;shareInvite=false;stop();
+    supported=false;shareInvite='';stop();
   }
   function setup(){
     const s=read();
@@ -153,7 +154,7 @@ export function sharing(read,send,redraw) {
       const external=enabled&&now.host&&!now.locked&&urlPattern.test(now.invite);
       $('discordInvite').disabled=!external;
       $('discordImage').disabled=!(external&&allowed()&&now.screen);
-      $('discordInvite').checked=shareInvite;
+      $('discordInvite').checked=!!shareInvite;
       $('discordImage').checked=publicFrame;
       $('discordCount').disabled=!enabled;
       txt('discordStatus',prefs.private?'O perfil privado oculta a atividade.':!now.clientId?'Integração ainda não configurada.':
@@ -171,7 +172,7 @@ export function sharing(read,send,redraw) {
     for(const key of ['discord','discordCount'])$(key).onchange=()=>{
       prefs[key]=$(key).checked;save();update();refresh();
     };
-    $('discordInvite').onchange=()=>{shareInvite=$('discordInvite').checked;update();refresh()};
+    $('discordInvite').onchange=()=>{shareInvite=$('discordInvite').checked?read().invite:'';update();refresh()};
     $('discordImage').onchange=()=>{publicFrame=$('discordImage').checked;reset();update();refresh()};
     refresh();
     const status=setInterval(()=>{if($('shareSettings').hidden||!$('dialog').open)clearInterval(status);else refresh()},2500);
