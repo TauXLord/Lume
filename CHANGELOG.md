@@ -1,5 +1,11 @@
 # Histórico do Lume
 
+## 2.0.0-beta.9
+
+- Transmissão priorizada no Windows: enquanto a tela é compartilhada, o Lume e os processos do WebView2 que capturam e codificam o vídeo recebem prioridade alta no processador e na placa de vídeo e saem do modo de eficiência. Tudo volta ao normal quando a transmissão termina.
+- Aviso quando a captura recebe poucos quadros porque o jogo ocupa a placa de vídeo, e o painel técnico mostra os FPS da captura e o motivo de cada limite.
+- O Lume apaga ao abrir os instaladores que a atualização automática deixava na pasta temporária do Windows.
+
 ## 2.0.0-beta.8
 
 - Transmissão de tela fluida: o Lume pede ao codificador que mantenha os quadros por segundo escolhidos e reduza a resolução quando faltar internet ou processamento, em vez de cair para poucos quadros. Usa H.264 por hardware quando disponível e não é mais desacelerado pelo sistema quando a janela fica atrás do jogo (Windows e macOS).

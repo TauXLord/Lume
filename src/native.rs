@@ -148,6 +148,12 @@ struct Conn {
     jobs: std::collections::BTreeMap<u32, Vec<Job>>,
     next: u32,
 }
+impl Drop for Conn {
+    // The page closed or reloaded: the share is over.
+    fn drop(&mut self) {
+        crate::boost::set(false);
+    }
+}
 
 /// Shared account server, set with LUME_DIRECTORY. HTTPS origin only.
 fn directory() -> Option<String> {
@@ -287,6 +293,7 @@ async fn handle(
             };
             let mic = if args["mic"] == true { " • MICROFONE LIGADO" } else { "" };
             let camera = if args["camera"] == true { " • CÂMERA LIGADA" } else { "" };
+            crate::boost::set(!screen.is_empty());
             bridge.shell.indicator(&format!("Lume{screen}{mic}{camera}"));
             Ok(Value::Null)
         }

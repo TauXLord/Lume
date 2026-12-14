@@ -1,6 +1,6 @@
 """Writes latest.json, the file the app's updater reads from a GitHub release.
 
-Usage: python scripts/latest.py dist v2.0.0-beta.8
+Usage: python scripts/latest.py dist v2.0.0-beta.9
 
 Each platform points at one package of the same release and carries the
 minisign signature made in CI. The app checks that signature against the

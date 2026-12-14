@@ -1,6 +1,7 @@
 //! Lume core: room server, LAN and tunnel transport, and the native bridge
 //! that the desktop app and the browser page use for device features.
 mod accounts;
+mod boost;
 mod capture;
 mod lan;
 mod native;
@@ -27,4 +28,4 @@ pub fn use_data_dir(dir: Option<&std::path::Path>) {
 pub use server::{Core, Options, Shell, ShellReply, capacity_from_env, open_browser, start};
 
 pub const BANNER: &str =
-    "Lume 2.0 beta 8 • Compartilhamento de tela\nMantenha o Lume aberto. Convide pelo botão dentro da sala.";
+    "Lume 2.0 beta 9 • Compartilhamento de tela\nMantenha o Lume aberto. Convide pelo botão dentro da sala.";

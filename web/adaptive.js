@@ -20,7 +20,7 @@ export function snapshot(stats,prev={}){
   if(r.type==='remote-inbound-rtp'&&r.kind==='video'){
    v.loss=Math.max(v.loss,r.fractionLost||0);v.rtt??=Number.isFinite(r.roundTripTime)?Math.round(1000*r.roundTripTime):undefined;
   }
-  if(r.type==='outbound-rtp'&&r.kind==='video'){v.sent+=r.bytesSent||0;if(r.mid==="3")continue;v.reason=r.qualityLimitationReason;v.encoder=r.encoderImplementation;v.outFps=r.framesPerSecond;v.outWidth=r.frameWidth;v.outHeight=r.frameHeight}
+  if(r.type==='outbound-rtp'&&r.kind==='video'){v.sent+=r.bytesSent||0;if(r.mid==="3")continue;v.reason=r.qualityLimitationReason;v.sourceFps=stats.get(r.mediaSourceId)?.framesPerSecond;v.encoder=r.encoderImplementation;v.outFps=r.framesPerSecond;v.outWidth=r.frameWidth;v.outHeight=r.frameHeight}
   if(r.type==='inbound-rtp'&&r.kind==='video'){
    v.received+=r.bytesReceived||0;if(r.mid==="3")continue;v.frames+=r.framesDecoded||0;v.width=r.frameWidth;v.height=r.frameHeight;v.fps=r.framesPerSecond;v.decoder=r.decoderImplementation;
    v.lost=r.packetsLost||0;v.packets=r.packetsReceived||0;
@@ -35,4 +35,10 @@ export function quality(v){
  if(!v||v.rtt==null)return 'Medindo';
  const l=Math.max(v.loss||0,v.inLoss||0);
  return l>.07||v.rtt>400?'Ruim':l>.025||v.rtt>200?'Regular':'Boa';
+}
+// Frames that reach the encoder from the screen capture. Far below the chosen
+// rate while the encoder is not the limit means the capture itself starves,
+// usually because a game takes the whole graphics card.
+export function starved(v,fps){
+ return fps>=24&&v?.sourceFps!=null&&v.sourceFps<fps*.5&&v.reason!=='cpu'&&v.reason!=='bandwidth';
 }

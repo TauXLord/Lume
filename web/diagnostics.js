@@ -56,6 +56,8 @@ export function summarize(stats, previous) {
         width: r.frameWidth,
         height: r.frameHeight,
         fps: r.framesPerSecond,
+        captureFps: up ? stats.get(r.mediaSourceId)?.framesPerSecond : undefined,
+        limit: up ? r.qualityLimitationReason : undefined,
         framesDropped: r.framesDropped,
         jitterMs: round(ref?.jitter * 1000),
         lostPackets: ref?.packetsLost,
@@ -197,6 +199,12 @@ export function diagnostics(getMesh) {
                 t.codec || t.kind,
                 t.width ? t.width + '×' + t.height : '',
                 t.fps != null ? t.fps + ' fps' : '',
+                t.captureFps != null ? 'captura ' + Math.round(t.captureFps) + ' fps' : '',
+                t.limit && t.limit !== 'none'
+                  ? 'limite: ' + ({ cpu: 'processador', bandwidth: 'internet' }[t.limit] || t.limit)
+                  : t.captureFps != null && t.captureFps < (Number(prefs.fps) || 30) * 0.5
+                    ? 'limite: placa de vídeo ocupada'
+                    : '',
                 t.Mbps != null ? t.Mbps + ' Mbps' : '',
                 t.MBps != null ? t.MBps + ' MB/s' : '',
                 t.MB != null ? t.MB + ' MB' : '',

@@ -1,4 +1,4 @@
-import {target,adapt,snapshot} from './adaptive.js';
+import {target,adapt,snapshot,starved} from './adaptive.js';
 import {prefs} from './settings.js';
 import {volume} from './audio.js';
 // Hardware encoders are common for H.264 (Windows, macOS, Android). Put it
@@ -177,6 +177,12 @@ export class Mesh {
     p.stats=snapshot(stats,p.stats);
     if(this.outbound.get(p.id)&&this.tracks[0]){
      p.ratio=adapt(p.ratio,p.stats.loss,p.stats.rtt||0,p.stats.reason);this.schedule(p);
+     const fps=Number(prefs.fps)||30;
+     this.hungry=starved(p.stats,fps)&&this.outbound.get(p.id)>1?(this.hungry||0)+1:0;
+     if(this.hungry===3&&this.tracks[0]!==this.warnedTrack){
+      this.warnedTrack=this.tracks[0];
+      this.warn('A captura está recebendo só '+Math.round(p.stats.sourceFps)+' de '+fps+' FPS: a placa de vídeo está ocupada pelo jogo. Limite o FPS do jogo para deixar uma folga.');
+     }
     }
    }catch{}finally{p.busy=false}
   }));

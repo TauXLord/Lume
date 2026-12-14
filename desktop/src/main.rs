@@ -142,7 +142,7 @@ fn room_window(app: &AppHandle, url: Url) -> tauri::Result<()> {
     // capture and its encoder at full speed while it is hidden.
     #[cfg(windows)]
     let builder = builder.additional_browser_args(concat!(
-        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion,msImageViewer,msEdgeImageViewer,msVisualSearch,msEdgeMouseGestures,msShowReadAloud,msEdgeTranslate,AutofillServerCommunication",
+        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion,msImageViewer,msEdgeImageViewer,msVisualSearch,msEdgeMouseGestures,msShowReadAloud,msEdgeTranslate,AutofillServerCommunication,UseEcoQoSForBackgroundProcess",
         " --disable-background-timer-throttling --disable-renderer-backgrounding",
         " --disable-backgrounding-occluded-windows"
     ));
@@ -327,6 +327,26 @@ async fn supervise(app: AppHandle, shell: Arc<Desktop>, mut restart: mpsc::Unbou
     }
 }
 
+/// The updater leaves each downloaded installer in a temporary folder named
+/// "<app>-<version>-updater-…", because the app exits to let it run. Remove
+/// them on the next start. A file still in use stays for the next time.
+fn clean_updates(name: &str) {
+    let prefix = format!("{name}-");
+    let Ok(dir) = std::fs::read_dir(std::env::temp_dir()) else {
+        return;
+    };
+    for entry in dir.flatten() {
+        let file = entry.file_name();
+        let file = file.to_string_lossy();
+        if file.starts_with(&prefix)
+            && file.contains("-updater-")
+            && entry.file_type().is_ok_and(|t| t.is_dir())
+        {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
 fn main() {
     let app = tauri::Builder::default()
         .manage(Current::default())
@@ -367,6 +387,8 @@ fn main() {
                     links.invite(url.as_str())
                 }
             });
+            let name = app.package_info().name.clone();
+            std::thread::spawn(move || clean_updates(&name));
             tauri::async_runtime::spawn(supervise(app.handle().clone(), shell, restart));
             Ok(())
         })
@@ -384,4 +406,26 @@ fn main() {
         }
         _ => {}
     });
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn removes_only_updater_leftovers() {
+        let tmp = std::env::temp_dir();
+        let name = format!("LumeTeste{}", std::process::id());
+        let old = tmp.join(format!("{name}-2.0.0-beta.8-updater-x1"));
+        let other = tmp.join(format!("{name}-dados"));
+        let foreign = tmp.join(format!("Outro{name}-2.0.0-updater-x1"));
+        for d in [&old, &other, &foreign] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        std::fs::write(old.join(format!("{name}-2.0.0-beta.8-installer.exe")), b"x").unwrap();
+        super::clean_updates(&name);
+        assert!(!old.exists());
+        assert!(other.exists() && foreign.exists());
+        for d in [&other, &foreign] {
+            std::fs::remove_dir_all(d).unwrap();
+        }
+    }
 }
