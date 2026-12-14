@@ -102,6 +102,7 @@ try {
     await until(()=>evaluate("byId('preview').videoWidth>0 && !byId('publishVideo').disabled"),'camera preview');
     console.log('Camera',compat?'CameraX':'WebView',await evaluate(`window.cameraMedia=byId('preview').srcObject;
       [byId('preview').videoWidth,byId('preview').videoHeight,!!cameraMedia.lumeRelease]`));
+    if(compat)assert.equal(await evaluate("!!cameraMedia.lumeRelease && Math.min(byId('preview').videoWidth,byId('preview').videoHeight)<=480"),true);
     await evaluate("click('publishVideo')");
     assert.equal(await evaluate("byId('camera').getAttribute('aria-pressed')"),'true');
     if(!compat)await evaluate("click('camera');click('stopVideo')");
@@ -122,6 +123,7 @@ try {
       return pc.localDescription;
     };
     await b.setRemoteDescription(await gather(a));await a.setRemoteDescription(await gather(b));
+    window.screenCount=async()=>[...(await b.getReceivers()[1].getStats()).values()].find(s=>s.type==='inbound-rtp')?.framesDecoded;
     window.frames=async()=>[...(await rx.getStats()).values()].filter(s=>s.type==='inbound-rtp').map(s=>[s.framesDecoded,s.frameWidth,s.frameHeight]);
   })()`);
   await until(async()=>{
@@ -130,6 +132,17 @@ try {
     return counts.length===2&&counts.every(([n])=>n>=3);
   },'dual WebRTC video');
   console.log('Decoded streams [frames, width, height]',await evaluate('frames()'));
+  // The system screen (not a camera) should keep moving while Lume is backgrounded.
+  shell('am','start','-W','-a','android.settings.SETTINGS');
+  await wait(1500);
+  const before=await evaluate('screenCount()');
+  await until(async()=>{
+    shell('input','swipe','270','790','270','240','450');
+    return (await evaluate('screenCount()'))>before;
+  },'screen in background',12000);
+  console.log('Decoded screen frames while Settings was open',before,await evaluate('screenCount()'));
+  shell('am','start','-W','-n',app+'/app.lume.mobile.MainActivity');
+  await wait(600);
   await evaluate("tx.close();rx.close();click('share');click('camera');click('stopVideo')");
   assert.equal(await evaluate('screenMedia.active || cameraMedia.active'),false);
   await until(()=>!shell('dumpsys','activity','services',app).includes('ProjectionService'),'end projection');

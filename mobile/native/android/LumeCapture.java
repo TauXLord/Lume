@@ -11,6 +11,8 @@ import androidx.activity.result.ActivityResult;
 import androidx.camera.core.CameraSelector;
 import androidx.camera.core.ImageAnalysis;
 import androidx.camera.lifecycle.ProcessCameraProvider;
+import androidx.camera.core.resolutionselector.ResolutionSelector;
+import androidx.camera.core.resolutionselector.ResolutionStrategy;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
@@ -108,8 +110,7 @@ public class LumeCapture extends Plugin {
         }
     }
 
-    // Used only if getUserMedia fails despite Android camera permission.
-    @SuppressWarnings("deprecation")
+    // Explicit compatibility mode or fallback after Android granted camera access.
     private void startCamera(FramePort port, boolean rear) {
         var request = ProcessCameraProvider.getInstance(getContext());
         request.addListener(() -> {
@@ -117,8 +118,12 @@ public class LumeCapture extends Plugin {
             try {
                 provider = request.get();
                 int height = Math.min(port.height,480);
+                // Use sensor dimensions. A portrait Activity can otherwise select
+                // a 1024x768 stream for a requested 640x480 camera preview.
+                ResolutionStrategy sizes = new ResolutionStrategy(new Size(height*4/3,height),
+                    ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER);
                 analysis = new ImageAnalysis.Builder()
-                    .setTargetResolution(new Size(height*4/3,height))
+                    .setResolutionSelector(new ResolutionSelector.Builder().setResolutionStrategy(sizes).build())
                     .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .build();

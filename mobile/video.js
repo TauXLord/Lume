@@ -43,14 +43,19 @@ export function androidVideo(plugin) {
         source ??= document.createElement('canvas');
         canvas ??= document.createElement('canvas');
         const portrait = rotation === 90 || rotation === 270;
-        const w = portrait ? h : width, outH = portrait ? width : h;
+        // Some cameras only expose larger sizes. Bound the published canvas
+        // even when CameraX has to choose the next available sensor mode.
+        const scale = kind === 'camera' ? Math.min(1,480/Math.min(width,h),854/Math.max(width,h)) : 1;
+        const scaledW = Math.max(2,Math.floor(width*scale/2)*2);
+        const scaledH = Math.max(2,Math.floor(h*scale/2)*2);
+        const w = portrait ? scaledH : scaledW, outH = portrait ? scaledW : scaledH;
         if (canvas.width !== w || canvas.height !== outH) {
           canvas.width = w;
           canvas.height = outH;
         }
         const output = canvas.getContext('2d', {alpha:false});
         const image = new ImageData(bytes, width, h);
-        if (!rotation) output.putImageData(image,0,0);
+        if (!rotation && width === w && h === outH) output.putImageData(image,0,0);
         else {
           if (source.width !== width || source.height !== h) {
             source.width = width;
@@ -60,7 +65,7 @@ export function androidVideo(plugin) {
           output.save();
           output.translate(w/2,outH/2);
           output.rotate(rotation*Math.PI/180);
-          output.drawImage(source,-width/2,-h/2);
+          output.drawImage(source,-scaledW/2,-scaledH/2,scaledW,scaledH);
           output.restore();
         }
         if (!track) {
