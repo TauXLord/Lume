@@ -60,22 +60,32 @@ async function consent(camera){
       const [x,y,u,v]=n.rect;
       shell('input','tap',String((x+u)>>1),String((y+v)>>1));
     };
+    // A cold, CPU-limited emulator sometimes shows a launcher ANR over the consent dialog.
+    if(nodes.some(n=>n.pkg==='android' && n.text.includes("isn't responding"))){
+      const waitButton=nodes.find(n=>n.pkg==='android' && n.text==='Wait');
+      if(waitButton){tap(waitButton);await wait(1500);return}
+    }
     if(camera){
       const grant=nodes.find(n=>n.id.endsWith('permission_allow_foreground_only_button'));
       if(grant){tap(grant);return true}
     }else{
-      const whole=nodes.find(n=>/^(entire screen|whole screen)$/i.test(n.text));
-      const spinner=nodes.find(n=>n.type.endsWith('Spinner'));
-      if(whole && dropdown && !spinner){tap(whole);dropdown=false;return}
+      const whole=nodes.find(n=>/^(share )?(entire screen|whole screen)$/i.test(n.text));
+      const spinner=nodes.find(n=>n.type.endsWith('Spinner')||/^(share )?(one app|a single app|a single application|single app)$/i.test(n.text));
+      if(whole && dropdown){tap(whole);dropdown=false;return}
       if(!whole && spinner && !dropdown){tap(spinner);dropdown=true;return}
       const yes=nodes.find(n=>n.id==='android:id/button1'||/^(start now|share screen|start recording|share)$/i.test(n.text));
       if(yes){tap(yes);return true}
     }
     console.log('System dialog',nodes.map(n=>n.text).filter(Boolean).slice(-7));
-  },'Android consent',35000);
+  },'Android consent',60000);
 }
 try {
   console.log(await evaluate('navigator.userAgent'));
+  await evaluate(`window.issues=[];
+    addEventListener('unhandledrejection',e=>issues.push(String(e.reason)));
+    addEventListener('message',e=>{if(e.data instanceof ArrayBuffer && !window.frameInfo)
+      window.frameInfo=[!!e.source,e.data.byteLength]});
+    true`);
   await until(()=>evaluate("document.documentElement.classList.contains('mobile')"),'mobile client ready');
   await evaluate(`window.byId=id=>document.getElementById(id);
     window.click=id=>byId(id).click();
@@ -125,6 +135,6 @@ try {
   await until(()=>!shell('dumpsys','activity','services',app).includes('ProjectionService'),'end projection');
   console.log('Video tracks and projection stopped');
 } catch(e){
-  console.log(await evaluate("[byId('videoError').innerText, byId('toast').innerText]").catch(()=>null));
+  console.log(await evaluate("[byId('videoError').innerText, byId('toast').innerText,window.issues,window.frameInfo]").catch(()=>null));
   throw e;
 } finally {ws.close()}
