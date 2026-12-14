@@ -1,193 +1,21 @@
-# Tests every push and builds the installers and the mobile apps. A tag such
-# as v2.0.0-beta.11 also creates a draft pre-release with the installers, their
-# SHA-256 and latest.json for the in-app updater. Publishing the draft is a
-# manual step except for the authorized, one-off creation of release/beta-11.
-# Future pushes to that branch cannot automatically publish a new version.
-name: Lume
-
+# Mobile-only recovery for the Beta 11 release candidate.
+# Trigger once on the isolated mobile branch. No publication permissions.
+name: Lume mobile
 on:
   push:
-    branches: ["**"]
-    tags: ["v*"]
-  pull_request:
-  workflow_dispatch:
-    inputs:
-      release:
-        description: "Versão do rascunho de lançamento, por exemplo v2.0.0-beta.11 (vazio: só compila)"
-        required: false
-        default: ""
-
+    branches: ["mobile/beta-11-maven"]
 permissions:
   contents: read
-
-concurrency:
-  group: lume-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
-
-env:
-  CARGO_TERM_COLOR: always
-
 jobs:
-  test:
-    name: Testes
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v5
-      - name: Bibliotecas do sistema
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libdbus-1-dev pulseaudio pulseaudio-utils xvfb
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-      - name: Rust
-        run: |
-          rustup toolchain install stable --profile minimal -c clippy -t wasm32-unknown-unknown
-          rustup default stable
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            target
-          key: beta10-tests-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
-          restore-keys: beta10-tests-${{ hashFiles('Cargo.lock') }}-
-      - name: Testes do núcleo e lint
-        run: |
-          cargo test --locked --workspace
-          cargo clippy --locked --workspace --all-targets -- -D warnings
-      - name: Compilação
-        run: |
-          cargo build --locked -p lume
-          cargo build --release --locked -p lume
-      - name: Interface e voz em Rust/WebAssembly
-        run: |
-          node --test tests/interface.mjs tests/mobile-video.mjs
-          wasm="$(find target -path '*release*' -name media.wasm | head -1)"
-          test -n "$wasm"
-          node tests/dsp.mjs "$wasm"
-      - name: Dependências de teste
-        run: |
-          npm ci --prefix tests
-          npm install --prefix tests --no-save playwright@1.63.0
-          npx --prefix tests playwright install --with-deps chromium
-          python -m venv .venv
-          .venv/bin/python -m pip install -r tests/requirements.txt
-      - name: WebRTC com libwebrtc
-        run: node tests/media.mjs target/release/lume
-      - name: Contas, política da sala e cópia de segurança
-        run: .venv/bin/python tests/directory.py target/release/lume
-      - name: Sala com 24 pessoas e rede local
-        run: |
-          .venv/bin/python tests/loopback.py target/release/lume
-          .venv/bin/python tests/loopback.py target/debug/lume --lan
-      - name: Ponte nativa, áudio de aplicativos e navegador
-        run: xvfb-run -a bash tests/null-audio.sh target/debug/lume target/release/lume
-
-  bundle:
-    # Same-repository draft pushes already build these packages.
-    if: (github.event_name != 'push' || !startsWith(github.ref, 'refs/heads/mobile/')) && (github.event_name != 'pull_request' || !github.event.pull_request.draft || github.event.pull_request.head.repo.full_name != github.repository)
-    name: Instalador ${{ matrix.name }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Windows
-            os: windows-latest
-            target: x86_64-pc-windows-msvc
-            bundles: nsis
-          - name: macOS Apple Silicon
-            os: macos-latest
-            target: aarch64-apple-darwin
-            bundles: app,dmg
-          - name: macOS Intel
-            os: macos-latest
-            target: x86_64-apple-darwin
-            bundles: app,dmg
-          - name: Linux
-            os: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-            bundles: deb
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v5
-      - name: Bibliotecas do sistema
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libdbus-1-dev
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-      - name: Rust
-        run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
-          rustup target add ${{ matrix.target }} wasm32-unknown-unknown
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            target
-          key: beta10-${{ matrix.target }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
-          restore-keys: beta10-${{ matrix.target }}-${{ hashFiles('Cargo.lock') }}-
-      - name: Componente de internet (cloudflared oficial, hash conferido)
-        run: python scripts/helper.py ${{ matrix.target }}
-      # Packages for the updater are signed with the repository secret
-      # TAURI_SIGNING_PRIVATE_KEY. Without it the installers are still built,
-      # only without update packages.
-      - name: Instalador
-        working-directory: desktop
-        shell: bash
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev/beta-10' || github.ref == 'refs/heads/release/beta-11' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
-        run: |
-          npm ci --ignore-scripts
-          extra=()
-          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
-            echo "::warning::Sem TAURI_SIGNING_PRIVATE_KEY: instaladores sem pacote de atualização."
-            extra=(--config '{"bundle":{"createUpdaterArtifacts":false}}')
-          fi
-          npx tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config tauri.helper.json "${extra[@]}"
-      - name: Compactar o app do Mac
-        if: runner.os == 'macOS'
-        run: |
-          cd target/${{ matrix.target }}/release/bundle/macos
-          ditto -c -k --keepParent Lume.app "Lume-${{ matrix.target }}.app.zip"
-          if [ -f Lume.app.tar.gz ]; then
-            mv Lume.app.tar.gz "Lume-${{ matrix.target }}.app.tar.gz"
-            mv Lume.app.tar.gz.sig "Lume-${{ matrix.target }}.app.tar.gz.sig"
-          fi
-      - uses: actions/upload-artifact@v5
-        with:
-          name: Lume-${{ matrix.target }}
-          if-no-files-found: error
-          path: |
-            target/${{ matrix.target }}/release/bundle/nsis/*.exe
-            target/${{ matrix.target }}/release/bundle/nsis/*.exe.sig
-            target/${{ matrix.target }}/release/bundle/dmg/*.dmg
-            target/${{ matrix.target }}/release/bundle/macos/*.zip
-            target/${{ matrix.target }}/release/bundle/macos/*.tar.gz
-            target/${{ matrix.target }}/release/bundle/macos/*.tar.gz.sig
-            target/${{ matrix.target }}/release/bundle/deb/*.deb
-            target/${{ matrix.target }}/release/bundle/deb/*.deb.sig
-
   android:
-    # Same-repository draft pushes already build these packages.
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft || github.event.pull_request.head.repo.full_name != github.repository
     name: Android (APK de teste)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: d473060f77b503bf0396be3d850eb49283187cfd
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -207,7 +35,8 @@ jobs:
         working-directory: mobile/android
         run: |
           set -o pipefail
-          # Retry Maven Central rate limits via its Google-hosted mirror.
+          # Some runners receive missing POMs for published artifacts on Central.
+          # Try its Google-hosted mirror before falling back to Central.
           cat >"$RUNNER_TEMP/central.gradle" <<'GRADLE'
           allprojects {
               [repositories, buildscript.repositories].each { sources ->
@@ -216,14 +45,12 @@ jobs:
               }
           }
           GRADLE
-          extra=()
+          extra=(-I "$RUNNER_TEMP/central.gradle")
           for delay in 15 45 90 0; do
             if bash gradlew --no-daemon --max-workers=2 "${extra[@]}" assembleDebug 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then exit 0; fi
-            grep -Eq 'status code (429|502|503|504)|Read timed out|Connection reset' "$RUNNER_TEMP/gradle.log" || exit 1
+            grep -Eq 'Could not find .+:.+:.+|status code (429|502|503|504)|Read timed out|Connection reset' "$RUNNER_TEMP/gradle.log" || exit 1
             if [ "$delay" = 0 ]; then exit 1; fi
-            if grep -q 'repo.maven.apache.org.*status code 429' "$RUNNER_TEMP/gradle.log"; then
-              extra=(-I "$RUNNER_TEMP/central.gradle")
-            fi
+            extra=()
             sleep "$delay"
           done
       - uses: actions/upload-artifact@v5
@@ -234,12 +61,14 @@ jobs:
 
   video-android:
     name: Vídeo no Android 15
-    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/heads/mobile/') || github.ref == 'refs/heads/dev/beta-11' || github.ref == 'refs/heads/release/beta-11')
     needs: android
     runs-on: ubuntu-24.04
     timeout-minutes: 14
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: d473060f77b503bf0396be3d850eb49283187cfd
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -287,13 +116,14 @@ jobs:
           }
 
   ios:
-    # Same-repository draft pushes already build these packages.
-    if: (github.event_name != 'push' || !startsWith(github.ref, 'refs/heads/mobile/')) && (github.event_name != 'pull_request' || !github.event.pull_request.draft || github.event.pull_request.head.repo.full_name != github.repository)
     name: iOS (simulador)
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: d473060f77b503bf0396be3d850eb49283187cfd
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -305,117 +135,3 @@ jobs:
         run: npm ci --prefix mobile && npm --prefix mobile run prepare:mobile
       - name: Compilação para o simulador
         run: xcodebuild -project mobile/ios/App/App.xcodeproj -scheme App -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
-
-  prepare:
-    name: Validar assinaturas e preparar downloads
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/dev/beta-10' || github.ref == 'refs/heads/release/beta-11' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
-    needs: [test, bundle, android, ios]
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-      - uses: actions/download-artifact@v6
-        with:
-          pattern: Lume-*
-          path: packages
-      - name: Conferir assinaturas, gerar manifesto e conferir SHA-256
-        run: |
-          python -m pip install cryptography==46.0.3
-          python scripts/release.py packages dist
-          cd dist && sha256sum --check SHA256SUMS.txt
-      - uses: actions/upload-artifact@v5
-        with:
-          name: Downloads-Lume
-          path: dist/*
-          if-no-files-found: error
-          compression-level: 0
-
-  release:
-    name: Rascunho privado de pré-lançamento
-    if: startsWith(github.ref, 'refs/tags/v') || inputs.release != ''
-    needs: prepare
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v6
-        with:
-          name: Downloads-Lume
-          path: dist
-      - name: Criar rascunho sem publicar
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.release || github.ref_name }}
-        run: |
-          version="v$(python3 -c 'import json;print(json.load(open("desktop/tauri.conf.json"))["version"])')"
-          test "$TAG" = "$version"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "O lançamento já existe."
-            exit 0
-          fi
-          sed "s|@TAG@|$TAG|g" docs/NOTAS.md > notes.md
-          gh release create "$TAG" dist/* --target "${{ github.sha }}" --draft --prerelease --title "Lume $TAG" --notes-file notes.md
-
-  beta11:
-    name: Publicar e conferir a Beta 11
-    if: >-
-      github.repository == 'TauXLord/Lume' &&
-      github.event_name == 'push' && github.event.created &&
-      github.ref == 'refs/heads/release/beta-11' &&
-      startsWith(github.event.head_commit.message, 'release: publicar Lume 2.0.0-beta.11 como pre-release')
-    needs: [prepare, video-android]
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v6
-        with:
-          name: Downloads-Lume
-          path: dist
-      - name: Validar arquivos e publicar somente como pré-lançamento
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: v2.0.0-beta.11
-        run: |
-          set -euo pipefail
-          test "$(jq -r .version desktop/tauri.conf.json)" = "${TAG#v}"
-          test "$(jq -r .version dist/latest.json)" = "${TAG#v}"
-          (cd dist && sha256sum --check SHA256SUMS.txt)
-          sed "s|@TAG@|$TAG|g" docs/NOTAS.md > notes.md
-          # Keep the two duplicate Mac ZIPs in Actions only.
-          mkdir public
-          cp dist/*.dmg dist/*.apk dist/*.exe dist/*.deb dist/*.tar.gz dist/*.sig dist/latest.json public/
-          (cd public && sha256sum * > ../sums && mv ../sums SHA256SUMS.txt)
-          python3 - <<'PY'
-          import json, pathlib, re
-          assets = pathlib.Path('public')
-          prefix = 'https://github.com/TauXLord/Lume/releases/download/v2.0.0-beta.11/'
-          links = re.findall(re.escape(prefix) + r'([^)]*)[)]', pathlib.Path('notes.md').read_text())
-          assert len(set(links)) == 5 and all((assets / f).is_file() for f in links)
-          updates = json.loads((assets / 'latest.json').read_text())['platforms']
-          assert len(updates) == 8
-          for item in updates.values():
-              assert item['url'].startswith(prefix)
-              path = assets / item['url'].removeprefix(prefix)
-              assert path.is_file() and path.with_suffix(path.suffix+'.sig').read_text().strip() == item['signature']
-          PY
-          if gh release view "$TAG" >/dev/null 2>&1 || git ls-remote --exit-code origin "refs/tags/$TAG" >/dev/null; then
-            echo "::error::Esta versão já existe. Nenhum arquivo será substituído."
-            exit 1
-          fi
-          gh release create "$TAG" public/* --target "$GITHUB_SHA" --draft --prerelease --title 'Lume Beta 11 • Android, prévias e Discord' --notes-file notes.md
-          gh release view "$TAG" --json databaseId,isDraft,isPrerelease,targetCommitish > draft.json
-          jq -e --arg sha "$GITHUB_SHA" '.isDraft and .isPrerelease and .targetCommitish == $sha' draft.json
-          rid="$(jq -er '.databaseId' draft.json)"
-          gh release download "$TAG" --dir check
-          diff -qr public check
-          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$rid" -F draft=false -F prerelease=true -f make_latest=false -f target_commitish="$GITHUB_SHA" > published.json
-          jq -e --arg tag "$TAG" '.tag_name == $tag and .prerelease and (.draft | not) and (.assets | length == 13)' published.json
-          jq -r '.html_url, (.assets[] | .name)' published.json
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
