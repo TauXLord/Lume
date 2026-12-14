@@ -214,12 +214,12 @@
    </form>
    <div id="handoff" hidden>
     <span class="eyebrow"><svg class="ico" aria-hidden="true"><use href="#i-lock-keyhole"/></svg> CONVITE</span>
-    <h1 id="handoffTitle">Abrindo o Lume…</h1>
-    <p id="handoffText">Este convite abre no aplicativo Lume. Se o navegador perguntar, permita abrir o Lume.</p>
+    <h1 id="handoffTitle">Convite para a sala</h1>
+    <p id="handoffText">Se o navegador pedir permissão, escolha abrir o Lume.</p>
     <button type="button" class="primary full" id="openApp"><svg class="ico" aria-hidden="true"><use href="#i-monitor-up"/></svg>Abrir no Lume</button>
     <button type="button" class="secondary full" id="install">Baixar pelo GitHub</button>
-    <p class="fine" id="redirect" hidden>Se o Lume não abrir, vamos aos downloads em <span id="seconds"></span> s. <button type="button" class="link" id="cancelRedirect">Cancelar redirecionamento</button></p>
-    <p class="fine">Depois de instalar, volte a este convite e clique em Abrir no Lume.</p>
+    <p class="fine" id="redirect" hidden>Se o app não abrir, o GitHub abrirá em <span id="seconds"></span>&nbsp;s. <button type="button" class="link" id="cancelRedirect">Cancelar redirecionamento</button></p>
+    <p class="fine">Após instalar, abra novamente o link do convite.</p>
     <div class="webOption">
      <button type="button" class="link" id="inBrowser" aria-describedby="webNotice">Continuar na web</button>
      <p class="fine" id="webNotice">No navegador, a transmissão pode ter desempenho menor e menos opções de áudio. O aplicativo Lume usa Rust e recursos nativos do sistema para compartilhar tela e som.</p>
@@ -232,7 +232,7 @@
    <noscript>Ative o JavaScript para usar o Lume.</noscript>
   </div>
  </section>
- <div class="note"><svg class="ico" aria-hidden="true"><use href="#i-shield-check"/></svg> Cadastro opcional. Sem gravação pelo Lume.</div>
+ <div class="note"><svg class="ico" aria-hidden="true"><use href="#i-shield-check"/></svg> Sem cadastro. O Lume não grava a chamada.</div>
 </main>
 <main id="room" hidden>
  <div class="stageColumn">

@@ -527,25 +527,35 @@ async function init(){
    const app='lume://join/'+encodeURIComponent(inviteUrl);
    show('start',false);show('handoff');
    const releases='https://github.com/TauXLord/Lume/releases';
+   // Chromium can skip a page without user interaction when going Back.
+   // An origin-scoped timestamp lets the visitor reopen the original link.
+   const marker='lume-download-until';
+   let afterDownload=!!returning;
+   try{afterDownload ||= Number(localStorage.getItem(marker))>Date.now()}catch{}
+   const rememberDownload=()=>{
+    try{localStorage.setItem(marker,String(Date.now()+15*60*1000))}catch{}
+   };
    const flow=handoff({
     visible:()=>!document.hidden&&document.hasFocus()&&!$('handoff').hidden,
     open:()=>{location.href=app},
     download:()=>{
      // Restore the invitation on Back without putting its secret in a URL.
+     rememberDownload();
      history.replaceState({lumeDownload:{key:invited,pin}},'',location.pathname);
      location.assign(releases);
     },
     count:n=>{show('redirect',n>0);txt('seconds',String(n))}
    });
    $('openApp').onclick=flow.retry;
-   $('install').onclick=()=>{flow.stop();window.open(releases,'_blank','noopener,noreferrer')};
+   $('install').onclick=()=>{flow.stop();rememberDownload();window.open(releases,'_blank','noopener,noreferrer')};
    $('cancelRedirect').onclick=flow.stop;
    $('inBrowser').onclick=()=>{flow.stop();show('handoff',false);show('start')};
    document.addEventListener('visibilitychange',()=>{if(document.hidden)flow.stop()});
    window.addEventListener('blur',flow.stop);
    window.addEventListener('pagehide',flow.stop);
    window.addEventListener('pageshow',e=>{if(e.persisted)history.replaceState(null,'',location.pathname)});
-   if(!returning)flow.start();
+   if(!afterDownload)flow.start();
+   else txt('handoffText','Já instalou o Lume? Clique em Abrir no Lume para continuar.');
   }
  }
  if(native?.onJoin){

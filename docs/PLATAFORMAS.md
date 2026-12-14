@@ -1,4 +1,4 @@
-# Compilação, instalação e canais
+# Compilação, instalação e atualizações
 
 ## Desktop
 
@@ -10,7 +10,7 @@ Compile em máquina nativa. Use Rust estável com os alvos da máquina e `wasm32
 | --- | --- | --- |
 | Windows 10/11 x64 | Visual Studio Build Tools com MSVC e Windows SDK. O instalador NSIS baixa o WebView2 se faltar. | Áudio por processo depende da build do sistema (20348 ou mais nova). Exigir Authenticode antes da divulgação pública. |
 | macOS 15+ Intel e Apple Silicon | Xcode Command Line Tools. | Assinatura ad hoc, sem Developer ID nem notarização. Não contorne o Gatekeeper. |
-| Debian 13 ou Ubuntu 24.04 x64 | `libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `libxdo-dev`, `libdbus-1-dev`. Instale com `sudo apt install ./Lume_*_amd64.deb`. | Use PipeWire/PulseAudio com `pulseaudio-utils`. A captura no Wayland depende do portal do navegador. |
+| Debian 13 ou Ubuntu 24.04 x64 | `libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `libxdo-dev`, `libdbus-1-dev`. Instale com `sudo apt install ./Lume-Linux-Ubuntu-Debian-64bits.deb`. | Use PipeWire/PulseAudio com `pulseaudio-utils`. A captura no Wayland depende do portal do navegador. |
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -26,6 +26,7 @@ O `helper.py` baixa o cloudflared 2026.12.0 e confere o SHA-256 fixado em `src/t
 O projeto móvel usa Capacitor 8 e o mesmo HTML, CSS, WebRTC, sinalização, chat, preferências e controles de sala. O empacotamento usa esbuild. Os diretórios nativos e o bundle são gerados a partir dos pacotes fixados e de `mobile/prepare.mjs`. Faça alterações permanentes no gerador ou em módulos próprios versionados. Não apague um projeto nativo com alterações locais.
 
 ```sh
+python3 -m pip install Pillow==11.3.0
 npm ci --prefix mobile
 npm --prefix mobile run prepare:mobile
 ```
@@ -52,20 +53,29 @@ O esquema é `lume://join/` seguido do endereço completo do convite codificado 
 
 ## Atualizações e CI
 
-O app consulta as versões do repositório três segundos depois de abrir, a cada seis horas e no botão de atualização. O canal estável considera tags vX.Y.Z e o beta inclui vX.Y.Z-beta.N. Rascunhos e versões antigas são ignorados. A consulta vai somente ao GitHub.
+O app consulta as versões do repositório três segundos depois de abrir, a cada seis horas e no botão de atualização. O app escolhe por SemVer a maior versão pública na consulta, incluindo betas. A janela mostra separadamente a versão instalada e a disponível. Rascunhos e versões antigas são ignorados. A consulta vai somente ao GitHub.
 
 O download usa o atualizador oficial do Tauri. Cada pacote vem com uma assinatura minisign feita no CI, e o app confere essa assinatura com a chave pública gravada em `desktop/tauri.conf.json` antes de instalar. O app também recusa endereços fora de `github.com/TauXLord/Lume/releases`. A instalação só acontece fora de uma chamada e depois do clique em Instalar. O Windows abre o instalador e fecha o Lume. O macOS troca o app e reabre. O Linux pede a senha do sistema para instalar o `.deb`.
 
 ### Primeira instalação
 
-Quem usa as betas em Electron instala a beta 6 manualmente uma vez. As contas, políticas e preferências continuam, porque a pasta de dados é a mesma. Depois disso as próximas versões chegam pelo próprio app.
+Quem usa as betas em Electron instala a versão Tauri manualmente uma vez. As contas, políticas e preferências continuam, porque a pasta de dados é a mesma. Depois disso as próximas versões chegam pelo próprio app.
 
 ### Publicar uma nova versão
 
 1. Uma única vez, cadastre o segredo `TAURI_SIGNING_PRIVATE_KEY` em **Settings → Secrets and variables → Actions** com o conteúdo da chave privada de atualização. Sem ele os instaladores são gerados, mas sem os pacotes de atualização. Guarde uma cópia da chave fora do computador: perder a chave impede atualizar as instalações existentes.
 2. Aumente a versão em `Cargo.toml`, `desktop/Cargo.toml`, `desktop/tauri.conf.json`, `desktop/package.json`, `mobile/package.json`, `mobile/prepare.mjs` e no `CHANGELOG.md`.
 3. Crie e envie uma tag `vX.Y.Z-beta.N` no commit desejado, ou abra **Actions → Lume → Run workflow**, escolha o ramo e preencha a versão (`vX.Y.Z-beta.N`, igual à do app). O workflow testa, gera os instaladores, os pacotes assinados, o APK de teste e cria um **rascunho** de pré-lançamento com `latest.json` e `SHA256SUMS.txt`.
-4. Revise o rascunho e publique. Ao publicar, o GitHub cria a tag no commit do rascunho. Só então o atualizador enxerga a versão.
+4. Confira os links de instalação, substitua os atalhos da versão anterior no README e teste a atualização em cada sistema. Publique apenas com autorização após a revisão. Ao publicar, o GitHub cria a tag no commit do rascunho. Só então o atualizador enxerga a versão.
+
+O empacotamento usa Python 3.12 com `cryptography==46.0.3` e confere as quatro assinaturas minisign antes de gerar `latest.json`. Cada artefato de entrada deve estar em uma pasta própria dentro de `packages`. Execute `python scripts/release.py packages dist` em cópias temporárias, pois o programa move arquivos para a nova pasta `dist`. O job de preparação disponibiliza `Downloads-Lume` sem publicar uma versão. A publicação é independente da criação de rascunho.
+
+## Verificação com dispositivos físicos
+
+- Windows e macOS 15 ou superior, iniciar na versão anterior e atualizar sem chamada. Conferir nome, foto, volume, dados de contas antigas, atalhos e uma só instalação no local escolhido. Testar com chamada ativa e esperar bloqueio da instalação.
+- No Mac, permitir gravação de tela e áudio do sistema em Privacidade e Segurança. Testar som de janela, seleção por aplicativo e som do sistema. Se a janela do app não oferecer captura, usar **Abrir sala no navegador** antes de entrar e manter o Lume aberto. A seleção por aplicativo continua usando o núcleo local. Escolher um navegador compatível e evitar incluir o próprio navegador na mistura.
+- Conferir no diagnóstico os FPS da fonte e do envio com o mesmo jogo em primeiro plano, vídeo, monitor, limite de FPS, resolução e rede. Comparar as betas nas mesmas máquinas. O pedido de prioridade não reserva a GPU. Conferir áudio, atrasos e uso de CPU com webcam mais tela, troca de fontes e transmissão em 1440p e 2160p.
+- Testar convite HTTPS com e sem aplicativo instalado. Confirmar que a aba perde o foco ao abrir o app, que o clique em **Continuar na web** cancela a contagem e que a sala ainda exige confirmação. A detecção é uma tentativa. Se a troca de aplicativo ou um aviso do navegador interromper a contagem, use o botão de download.
 
 ## Infraestrutura e capacidade
 

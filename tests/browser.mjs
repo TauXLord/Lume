@@ -26,7 +26,11 @@ try{
  const a=await ctx.newPage();const errors=[];a.on('pageerror',e=>errors.push(e.message));
  await a.goto(url);
  await a.waitForSelector('#start:not([hidden])');
- await a.fill('#name','Ana');await a.selectOption('#route','local');await a.click('#action');
+ await a.click('#profile');
+ assert.equal(await a.locator('#register').count(),0);
+ await a.fill('#display','Ana');await a.click('#saveProfile');
+ assert.equal(await a.inputValue('#name'),'Ana');
+ await a.selectOption('#route','local');await a.click('#action');
  await a.waitForSelector('#room:not([hidden])');
  await a.waitForFunction(()=>true);
  await new Promise(r=>setTimeout(r,600));
@@ -35,6 +39,28 @@ try{
 
  await a.click('#invite');const invite=await a.inputValue('#link');await a.click('#close').catch(()=>a.keyboard.press('Escape'));
  await a.keyboard.press('Escape');
+ // Never reach GitHub in CI. Verify the actual navigation including the
+ // absence of room secrets or referrer, then reopen the original invitation.
+ const landing=await ctx.newPage();
+ await landing.setViewportSize({width:375,height:690});
+ const downloads='https://github.com/TauXLord/Lume/releases';
+ let requests=0;
+ await landing.route('https://github.com/**',async route=>{
+  assert.equal(route.request().url(),downloads);
+  assert.equal(route.request().headers().referer,undefined);
+  requests++;
+  await route.fulfill({status:200,contentType:'text/html',body:'downloads'});
+ });
+ await landing.goto(invite);
+ await landing.waitForSelector('#redirect:not([hidden])',{timeout:5000});
+ assert.ok(await landing.locator('#webNotice').isVisible());
+ await landing.waitForURL(downloads,{timeout:12000});
+ assert.equal(requests,1);
+ await landing.goto(invite);
+ await landing.waitForSelector('#handoff:not([hidden])');
+ assert.match(await landing.textContent('#handoffText'),/Já instalou/);
+ await landing.close();
+ console.log('OK • convite abriu os downloads sem dados da sala e reabriu sem redirecionar');
  const b=await ctx.newPage();b.on('pageerror',e=>errors.push(e.message));
  await b.goto(invite);await b.waitForSelector('#handoff:not([hidden])');
  assert.match(await b.textContent('#handoff'),/Abrir no Lume/);assert.match(await b.textContent('#webNotice'),/desempenho menor/);await b.click('#inBrowser');await b.waitForSelector('#start:not([hidden])');

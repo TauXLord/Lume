@@ -252,3 +252,13 @@ details{margin-top:18px}summary,a{color:var(--mint);cursor:pointer}summary{font-
 .webOption p.fine{margin:6px 0 0;line-height:1.5}
 #handoff .link{padding:5px 0;text-decoration:underline;text-underline-offset:3px}
 #handoff .secondary{margin-top:9px}
+#handoff h1{overflow-wrap:anywhere}
+#handoff .webOption .link{color:var(--accent,#78efd6);font-weight:700}
+@media(max-width:760px){
+ .card:has(#handoff:not([hidden])) .scene{display:none}
+ .card:has(#handoff:not([hidden])) .entry{padding:20px}
+ #handoff p{margin:7px 0 10px}
+ #handoff .full{min-height:44px}
+ #handoff .webOption{padding-top:8px;margin-top:10px}
+ #handoff .webOption p{margin:4px 0 0}
+}

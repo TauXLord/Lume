@@ -1,6 +1,13 @@
-# Operação da beta 6
+# Dados e operação do Lume
+
+## Perfil local
+
+Use **Meu perfil → Salvar perfil**. Sair de uma chamada não remove o perfil. As contas antigas continuam acessíveis em **Meu perfil → Acessar conta antiga**. O cliente público não oferece cadastro. O banco, a API de contas e os testes que a exercitam foram mantidos para compatibilidade. Um perfil local não comprova identidade entre dispositivos.
 
 ## Onde ficam os dados
+
+No desktop, use **Meu perfil → Abrir pasta do Lume**. Faça o backup com o app fechado. O diretório inclui o perfil e as preferências, os dados anteriores, a pasta de execução do túnel quando necessária e, no Windows, os dados do WebView2 da nova janela. O túnel usa a pasta temporária caso a pasta do Lume esteja indisponível. O cofre do sistema, arquivos de instalação, registros do sistema e dados do navegador externo permanecem nos locais que cada plataforma controla. O Lume não varre a pasta Downloads nem apaga instalações portáteis antigas. Não compartilhe sua pasta de dados.
+
 
 O núcleo Rust abre o banco apenas ao usar uma conta ou política vinculada a ela. No app Tauri e no executável `lume`, o banco fica em `dados/lume.sqlite3` dentro da pasta do Lume: `%APPDATA%\Lume` no Windows, `~/Library/Application Support/Lume` no macOS e `~/.config/Lume` no Linux. É a mesma pasta usada pelas betas em Electron, então contas, políticas e preferências (`ajustes-v2.json`) continuam valendo depois da troca. Para usar um caminho explícito, configure `LUME_DATA` antes de iniciar. Use uma pasta privada por instalação e controle o acesso do usuário do sistema operacional.
 
@@ -15,7 +22,7 @@ O uso local dispensa conta externa. Para usar vários dispositivos e receber sol
 1. Crie um usuário de serviço sem privilégios e uma pasta privada em disco persistente. Execute `LUME_DATA=/caminho/privado ./target/release/lume --directory`. O serviço escuta apenas em `127.0.0.1:9771`.
 2. Disponibilize exclusivamente `POST /account` por proxy reverso HTTPS com certificado válido. Desative logs de corpos e cache. Limite o corpo a 32 KiB e aplique limites de taxa por origem e por conta no proxy. O limite interno de 20 tentativas de operações sensíveis por minuto é global. Cadastros são abertos. Restrinja o acesso antes de expor o serviço. Não encaminhe as portas administrativas do cliente.
 3. No desktop, defina `LUME_DIRECTORY` com a origem HTTPS sem caminho nem barra final. No mobile defina a mesma variável ao gerar o app. Verifique o endereço mostrado em Conta. Use apenas servidores de confiança. A escolha da origem nunca vem de um convite.
-4. Cadastre duas contas no mesmo diretório. Copie o ID em Conta e solicite amizade. O destinatário aceita ou recusa. A lista é atualizada a cada 30 s. Uma sessão vista nos últimos 75 s indica atividade. O cliente carrega as preferências compartilhadas ao entrar e grava ao confirmar o perfil, concluir os ajustes ou iniciar a chamada. A última gravação prevalece. Os volumes por pessoa e identificadores de hardware ficam no dispositivo.
+4. Para testar um diretório legado existente, use duas contas já registradas. Copie o ID em Conta e solicite amizade. O destinatário aceita ou recusa. A lista é atualizada a cada 30 s. Uma sessão vista nos últimos 75 s indica atividade. O cliente carrega as preferências compartilhadas ao entrar e grava ao confirmar o perfil, concluir os ajustes ou iniciar a chamada. A última gravação prevalece. Os volumes por pessoa e identificadores de hardware ficam no dispositivo.
 5. Ao entrar em sala, o diretório assina um desafio aleatório vinculado à origem. Só o ID público e a prova vão para o anfitrião. O servidor da sala não recebe tokens do diretório. A revogação impede obter novas provas. Clientes oficiais detectam sessão expirada na próxima consulta. A autorização de sala já concedida tem ciclo independente. Para afastamento imediato, remova o participante na sala também.
 
 O diretório central é opcional, usa um único SQLite e não oferece replicação. Monitore tamanho, latência das gravações e falhas de autenticação. Em produção, isole as chaves, adicione rotação, auditoria, proteção contra abuso e migração de dados por usuário antes de abrir o cadastro ao público.

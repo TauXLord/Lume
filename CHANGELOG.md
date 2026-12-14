@@ -1,5 +1,14 @@
 # Histórico do Lume
 
+## 2.0.0-beta.10 — em revisão
+
+- Convite com tentativa de abrir o aplicativo, acesso aos downloads do GitHub e aviso antes de continuar na web. A contagem pode ser cancelada. Reabrir o mesmo endereço em até 15 minutos evita repetir o redirecionamento quando o navegador permite armazenamento.
+- Perfil salvo no aparelho, acesso preservado para contas anteriores e atalho para a pasta do Lume no desktop.
+- Nova escolha de áudio com pesquisa, som ao iniciar compartilhamento e controle de zoom de 50% a 300%, arraste, centralização e ajuste à janela.
+- Integração da contribuição do macOS na base Tauri da Beta 9, ícone compartilhado entre plataformas, prioridade de captura no Mac e sincronização da restauração de prioridade no Windows.
+- A janela de atualizações mostra a versão instalada e procura a publicação mais recente, incluindo betas. A instalação continua exigindo confirmação fora de chamadas. A limpeza de temporários do atualizador preserva arquivos desconhecidos.
+- Instaladores identificados pelo aparelho, manifesto de atualização, conferência de assinaturas e SHA-256 antes de criar o rascunho.
+
 ## 2.0.0-beta.9
 
 - Transmissão priorizada no Windows: enquanto a tela é compartilhada, o Lume e os processos do WebView2 que capturam e codificam o vídeo recebem prioridade alta no processador e na placa de vídeo e saem do modo de eficiência. Tudo volta ao normal quando a transmissão termina.
