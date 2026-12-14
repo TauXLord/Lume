@@ -22,14 +22,16 @@ export async function capture({mode,ids,device,surface},ended,warn,signal,change
  try{
  check();
  const wants=mode==='system'||mode==='tab'||mode==='window';
- screen=await navigator.mediaDevices.getDisplayMedia({video:{displaySurface:surface,frameRate:{ideal:Number(prefs.fps)||30}},audio:wants,systemAudio:mode==='system'?'include':'exclude',windowAudio:mode==='window'?'window':'exclude',selfBrowserSurface:'exclude',surfaceSwitching:'exclude'});
+ const mobile=globalThis.window?.mobileLume?.screen;
+ if(mobile)screen=await mobile({height:prefs.lowData?360:Math.min(prefs.height||720,prefs.performance==='high'?720:540),fps:15,signal,warn});
+ else screen=await navigator.mediaDevices.getDisplayMedia({video:{displaySurface:surface,frameRate:{ideal:Number(prefs.fps)||30}},audio:wants,systemAudio:mode==='system'?'include':'exclude',windowAudio:mode==='window'?'window':'exclude',selfBrowserSurface:'exclude',surfaceSwitching:'exclude'});
  check(screen);
  const track=screen.getVideoTracks()[0];track.onended=lost;
  const actual=track.getSettings().displaySurface;
  if((mode==='tab'&&actual!=='browser')||(mode==='window'&&actual!=='window')){
  throw Error('A superfície escolhida não corresponde ao áudio solicitado.');
  }
- try{await sizing(track)}catch{warn('O sistema não aceitou todos os limites de captura.')}
+ if(!mobile)try{await sizing(track)}catch{warn('O sistema não aceitou todos os limites de captura.')}
  check();
  let audio=null;
  const audioLost=remaining=>{

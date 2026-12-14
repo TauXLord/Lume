@@ -1,5 +1,5 @@
 import {prefs,person} from './settings.js';
-export function stop(stream){stream?.getTracks().forEach(t=>t.stop())}
+export function stop(stream){stream?.lumeRelease?.();stream?.getTracks().forEach(t=>t.stop())}
 export function volume(user,kind,silent){
  const p=person(user),voice=kind==='voice';
  if(silent||(voice?p.muteVoice:p.muteStream))return 0;

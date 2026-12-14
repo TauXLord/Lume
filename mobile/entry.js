@@ -1,6 +1,7 @@
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { App } from '@capacitor/app';
-import { CapacitorHttp } from '@capacitor/core';
+import { androidVideo } from "./video.js";
+import { Capacitor, registerPlugin, CapacitorHttp } from '@capacitor/core';
 
 const directory = ACCOUNT_ORIGIN;
 const listeners = [];
@@ -11,6 +12,7 @@ function receive({ url }) {
   for (const fn of listeners) fn(url);
 }
 window.mobileLume = {
+  ...(Capacitor.getPlatform()==='android'?androidVideo(registerPlugin('LumeCapture')):{}),
   directory,
   async enable() {
     return (

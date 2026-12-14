@@ -249,7 +249,7 @@
    <button id="sound" class="icon" title="Silenciar a sala"><svg class="ico" aria-hidden="true"><use href="#i-volume-2"/></svg></button>
    <button id="share" class="primary"><svg class="ico" aria-hidden="true"><use href="#i-monitor-up"/></svg><span>Compartilhar tela</span></button>
    <button id="swap" class="icon" title="Trocar fonte" hidden><svg class="ico"><use href="#i-switch"/></svg></button>
-   <button id="camera" class="icon" title="Configurar câmera"><svg class="ico"><use href="#i-camera"/></svg></button>
+   <button id="camera" class="icon" title="Configurar câmera"><svg class="ico"><use href="#i-camera"/></svg><span>Câmera</span></button>
    <button id="options" class="icon" title="Áudio e desempenho"><svg class="ico" aria-hidden="true"><use href="#i-sliders-horizontal"/></svg></button>
    <button id="leave" class="icon danger" title="Sair da sala"><svg class="ico" aria-hidden="true"><use href="#i-phone-off"/></svg></button>
   </div>
@@ -336,15 +336,24 @@
   <button type="button" id="access" class="flat full" hidden>Acessar conta antiga</button>
   <button type="button" id="openData" class="flat full" hidden>Abrir pasta do Lume</button>
  </section>
+ <section id="androidShare" hidden>
+  <h2>Compartilhar tela</h2>
+  <p>Escolha o que mostrar na próxima janela do Android. Ao compartilhar a tela inteira, suas notificações também podem aparecer.</p>
+  <p>O som dos aplicativos fica de fora. Use o botão do microfone para conversar.</p>
+  <p>Para encerrar, toque em <strong>Parar transmissão</strong> no Lume ou interrompa pelo Android.</p>
+  <button id="startProjection" class="primary full">Continuar no Android</button>
+ </section>
  <section id="videoSetup" hidden>
   <h2>Câmera</h2>
   <video class="webcam" id="preview" playsinline muted autoplay hidden></video>
-  <label for="videoInput">Dispositivo físico ou virtual</label><select id="videoInput"></select>
+  <label id="videoLabel" for="videoInput">Dispositivo físico ou virtual</label><select id="videoInput"></select>
   <div class="duo">
    <div><label for="cameraHeight">Altura</label><select id="cameraHeight"><option>480</option><option>720</option><option>1080</option><option>1440</option><option>2160</option></select></div>
    <div><label for="cameraFPS">FPS</label><select id="cameraFPS"><option>15</option><option>30</option><option>60</option></select></div>
   </div>
   <label class="check"><input id="mirror" type="checkbox"> Espelhar apenas a prévia</label>
+  <label id="compatLabel" class="check" hidden><input id="compatCamera" type="checkbox"> Modo compatível (até 480p, 15 FPS)</label>
+  <button id="cameraSettings" class="secondary full" hidden>Permissões do aplicativo</button>
   <p id="videoError" role="alert"></p>
   <button class="secondary full" id="testVideo">Ver prévia</button>
   <button class="primary full" id="publishVideo" disabled>Enviar vídeo à sala</button>

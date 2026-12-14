@@ -6,6 +6,7 @@ input,select,button{font:inherit;color:inherit}button{display:inline-flex;align-
 button:active{transform:translateY(1px)}button:disabled{opacity:.55;cursor:default;transform:none}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #8dc8ff;outline-offset:3px}
 .ico{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:middle}
+#camera span{display:none}
 header,.row,.toolbar,.brand,.note,.input,.eyebrow,.badge,.tabs,.person,.request,.check,#compose,.statusLine{display:flex;align-items:center}
 header{height:var(--header);padding:0 clamp(22px,4vw,80px);gap:20px;border-bottom:1px solid #ffffff0b}
 .brand{font-size:1.58rem;letter-spacing:-1px;gap:10px;font-weight:800}
@@ -262,3 +263,11 @@ details{margin-top:18px}summary,a{color:var(--mint);cursor:pointer}summary{font-
  #handoff .webOption{padding-top:8px;margin-top:10px}
  #handoff .webOption p{margin:4px 0 0}
 }
+
+.mobile .toolbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.mobile .toolbar button{width:100%;min-width:0;min-height:44px;padding:6px;line-height:1.15}
+.mobile .toolbar #camera,.mobile .toolbar #share{grid-column:span 2;grid-row:1;font-size:.88rem}
+.mobile .toolbar #camera span,.mobile .toolbar #share span{display:block}
+.mobile .toolbar #sending{grid-column:1/-1;grid-row:2;text-align:center}
+.mobile #camera[aria-pressed=true]{background:#136454;color:white}
+.mobile #preview{max-height:32dvh;object-fit:contain}

@@ -88,7 +88,7 @@ jobs:
 
   bundle:
     # Same-repository draft pushes already build these packages.
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft || github.event.pull_request.head.repo.full_name != github.repository
+    if: (github.event_name != 'push' || !startsWith(github.ref, 'refs/heads/mobile/')) && (github.event_name != 'pull_request' || !github.event.pull_request.draft || github.event.pull_request.head.repo.full_name != github.repository)
     name: Instalador ${{ matrix.name }}
     strategy:
       fail-fast: false
@@ -220,7 +220,7 @@ jobs:
 
   ios:
     # Same-repository draft pushes already build these packages.
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft || github.event.pull_request.head.repo.full_name != github.repository
+    if: (github.event_name != 'push' || !startsWith(github.ref, 'refs/heads/mobile/')) && (github.event_name != 'pull_request' || !github.event.pull_request.draft || github.event.pull_request.head.repo.full_name != github.repository)
     name: iOS (simulador)
     runs-on: macos-15
     timeout-minutes: 35
