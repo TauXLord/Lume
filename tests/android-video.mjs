@@ -135,6 +135,15 @@ try {
     return counts.length===2&&counts.every(([n])=>n>=3);
   },'dual WebRTC video');
   console.log('Decoded streams [frames, width, height]',await evaluate('frames()'));
+  await evaluate(`window.audioStats=async()=>[...(await rx.getStats()).values()]
+    .filter(s=>s.type==='inbound-rtp' && s.kind==='audio')
+    .map(s=>[s.packetsReceived,s.totalAudioEnergy])`);
+  shell('am','start','-W','-n','test.lume.tone/.Tone');
+  await until(async()=> (await evaluate('audioStats()')).some(([packets])=>packets>10),'audio packets');
+  await wait(3600);
+  const sound=await evaluate('audioStats()');
+  console.log('Playback receiver [packets, energy]',sound);
+  if(!sound.some(([,energy])=>energy>0.00001))console.warn('::warning::Áudio sem energia mensurável no emulador.');
   // The system screen (not a camera) should keep moving while Lume is backgrounded.
   shell('am','start','-W','-a','android.settings.SETTINGS');
   await wait(1500);

@@ -170,6 +170,7 @@ impl Activity {
 }
 
 struct Conn<'a> {
+    discord: crate::discord::Publisher,
     bridge: &'a Bridge,
     page: String,
     playing: Vec<Source>,
@@ -255,6 +256,7 @@ async fn session(e: Endpoint, mut ws: WebSocket) {
         "prefs": bridge.data.is_some(),
         "version": env!("CARGO_PKG_VERSION"),
         "features": bridge.shell.features(),
+        "discordId": crate::discord::default_id(),
         "directory": directory().unwrap_or_default(),
     });
     if ws.send(Message::Text(ready.to_string().into())).await.is_err() {
@@ -262,6 +264,7 @@ async fn session(e: Endpoint, mut ws: WebSocket) {
     }
     let (out, mut feed) = mpsc::channel::<Message>(48);
     let mut conn = Conn {
+        discord: crate::discord::Publisher::new(),
         bridge,
         page: secret(),
         playing: Vec::new(),
@@ -326,6 +329,8 @@ async fn handle(
     args: Value,
 ) -> Reply {
     match op {
+        "discord" => conn.discord.submit(args),
+        "discordStatus" => Ok(conn.discord.status()),
         "load" => Ok(load(bridge)),
         "save" => save(bridge, &args),
         "interfaces" => Ok(json!(interfaces())),

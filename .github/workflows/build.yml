@@ -261,6 +261,7 @@ jobs:
           adb -e shell wm density 240
           sleep 8
           adb -e install apk/app-debug.apk
+          bash tests/android-tone.sh
           node tests/android-video.mjs || {
             adb -e logcat -d -s AndroidRuntime:E Capacitor/Console:E | tail -40
             exit 1

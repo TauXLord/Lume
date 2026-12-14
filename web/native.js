@@ -45,6 +45,7 @@ export function connect(key){
     indicator:(screen,mic,camera)=>call('indicator',{screen,mic,camera}),restart:()=>call('restart'),
     relay:(origin,pin)=>call('relay',{origin,pin}),
     metrics:()=>call('metrics'),
+    discordId:m.discordId,discord:activity=>call('discord',activity),discordStatus:()=>call('discordStatus'),
     directory:async()=>m.directory||'',
     remote:body=>call('remote',body),
    };

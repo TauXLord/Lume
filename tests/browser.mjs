@@ -37,6 +37,12 @@ try{
   input.value='65';input.dispatchEvent(new Event('input'));
  });
  await a.selectOption('#fps','24');
+ await a.click('#sharing');
+ assert.equal(await a.inputValue('#previewMode'),'off');
+ assert.equal(await a.isChecked('#discord'),false);
+ assert.equal(await a.isDisabled('#discordImage'),true);
+ await a.selectOption('#previewMode','blur');
+ await a.click('#doneSharing');
  await a.click('#close');
  await new Promise(r=>setTimeout(r,600));
  assert.equal(JSON.parse(readFileSync(join(home,'Lume','ajustes-v2.json'),'utf8')).name,'Ana');
@@ -102,6 +108,12 @@ try{
  console.log('OK • tela com o som somente do aplicativo escolhido');
 
  await b.waitForFunction(()=>window.shareNotifications===1);
+ await b.waitForFunction(()=>document.querySelector('#roster .still img')?.naturalWidth>0);
+ assert.equal(await b.locator('#grid video').count(),0);
+ await a.click('#options');await a.click('#sharing');await a.selectOption('#previewMode','off');
+ await b.waitForFunction(()=>!document.querySelector('#roster .still'));
+ await a.click('#close');
+ console.log('OK • prévia disponível sem assistir e removida ao ocultar');
  const watch=b.getByRole('button',{name:'Assistir'});await watch.first().click();
  const probe=async()=>b.evaluate(async()=>{
   const media=[...document.querySelectorAll('video,audio')].filter(m=>m.srcObject);

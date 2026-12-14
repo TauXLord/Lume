@@ -282,3 +282,21 @@ details{margin-top:18px}summary,a{color:var(--mint);cursor:pointer}summary{font-
 .mobile #videoSetup #testVideo{margin-top:14px}
 .mobile #videoSetup:has(#preview:not([hidden])) #testVideo{display:none}
 @media(max-width:390px){.mobile .toolbar #share .ico{display:none}}
+#sharing{margin-top:10px}
+.still{display:block;position:relative;width:100%;aspect-ratio:16/9;padding:0;background:#070b13;overflow:hidden;border-radius:12px;margin-top:10px}
+.still img{display:block;width:100%;height:100%;object-fit:contain}
+.still span{position:absolute;top:9px;left:9px;font-size:.69rem;letter-spacing:.05em;font-weight:800;background:#bb2542;color:white;border-radius:6px;padding:4px 8px}
+:root[data-motion=full] .still img{transition:transform .2s ease}
+:root[data-motion=full] .still:hover img{transform:scale(1.035)}
+#shareSettings h3{margin-top:22px}
+#shareSettings .check,#androidShare .check{align-items:flex-start}
+#shareSettings .fine,#androidShare .fine{margin:8px 0 12px}
+#pickerPreview,#androidPreview{margin-top:5px}
+#startProjection,#go{margin-top:16px}
+.mobile .toolbar #sending{font-size:.8rem}
+
+#dialog:has(#androidShare:not([hidden])){padding:20px}
+#androidShare p{font-size:.875rem;line-height:1.45;margin:8px 0 10px}
+#androidShare label{margin-top:10px}
+#androidShare .duo{align-items:end}
+#androidShare #startProjection{position:sticky;bottom:0;box-shadow:0 8px 0 8px var(--panel)}

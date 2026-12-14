@@ -39,7 +39,10 @@ fn avatar_ok(s: &str) -> bool {
     if s.is_empty() {
         return true;
     }
-    if s.len() > 12288 {
+    jpeg_ok(s,128,12288)
+}
+fn jpeg_ok(s: &str, side: u16, maximum: usize) -> bool {
+    if s.len() > maximum {
         return false;
     }
     let Some(b) = s
@@ -61,8 +64,8 @@ fn avatar_ok(s: &str) -> bool {
         match b[i + 1] {
             192 => {
                 return len >= 8
-                    && (1..=128).contains(&u16::from_be_bytes([b[i + 5], b[i + 6]]))
-                    && (1..=128).contains(&u16::from_be_bytes([b[i + 7], b[i + 8]]));
+                    && (1..=side).contains(&u16::from_be_bytes([b[i + 5], b[i + 6]]))
+                    && (1..=side).contains(&u16::from_be_bytes([b[i + 7], b[i + 8]]));
             }
             219 | 196 | 224..=239 | 254 => i += 2 + len,
             _ => return false,
@@ -105,6 +108,11 @@ fn valid_signal(v: &Value, from: u32, to: u32) -> bool {
 #[derive(Deserialize)]
 #[serde(tag = "t", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Event {
+    Preview {
+        image: String,
+        #[serde(default)]
+        public: bool,
+    },
     Admit {
         id: u32,
     },
@@ -185,7 +193,19 @@ pub enum Event {
 fn push(tx: &Mail, v: Value) {
     let _ = tx.try_send(v.to_string().into());
 }
+struct Preview {
+    data: String,
+    created: Instant,
+    public: Option<String>,
+}
+impl Preview {
+    fn fresh(&self) -> bool {
+        self.created.elapsed() < Duration::from_secs(150)
+    }
+}
 struct Person {
+    preview: Option<Preview>,
+    last_preview: Option<Instant>,
     uid: String,
     bio: String,
     device: String,
@@ -212,6 +232,8 @@ impl Person {
         let mut bytes = [0u8; 4];
         getrandom::fill(&mut bytes).expect("Sem entropia");
         Self {
+            preview: None,
+            last_preview: None,
             uid: String::new(),
             bio: String::new(),
             device: String::new(),
@@ -319,6 +341,9 @@ impl Room {
     }
     fn refresh(&mut self) {
         self.locked = self.policy.locked;
+        if self.locked && let Some(pic) = self.users.get_mut(&0).and_then(|p| p.preview.as_mut()) {
+            pic.public = None;
+        }
         self.limit = if self.policy.limit == 0 {
             self.max
         } else {
@@ -336,6 +361,7 @@ impl Room {
                 u.mic = false
             }
             if u.mask & 2 != 0 {
+                u.preview = None;
                 u.screen = false;
                 self.views.retain(|&(_, b), _| b != id)
             }
@@ -389,12 +415,15 @@ impl Room {
     }
     fn welcome(&self, id: u32) {
         let me = &self.users[&id];
-        me.send(json!({"t":"welcome","id":id,"resume":me.token,"local":self.origin.starts_with("http://"),"lan":self.pin.is_some(),"limit":self.limit,"ice":self.ice}));
+        me.send(json!({"t":"welcome","previews":true,"id":id,"resume":me.token,"local":self.origin.starts_with("http://"),"lan":self.pin.is_some(),"limit":self.limit,"ice":self.ice}));
         me.send(json!({"t":"roomImage","image":self.policy.image}));
         if me.role >= 3 {
             me.send(json!({"t":"policy","bans":self.policy.bans,"max":self.max,"image":self.policy.image}));
         }
         for (&pid, u) in &self.users {
+            if let Some(pic) = u.preview.as_ref().filter(|pic| pic.fresh()) {
+                me.send(json!({"t":"preview","id":pid,"image":pic.data,"ttl":150-pic.created.elapsed().as_secs()}));
+            }
             if !u.username.is_empty() {
                 me.send(u.profile(pid))
             }
@@ -543,6 +572,7 @@ impl Room {
         let rev = p.rev;
         p.tx = Some(tx);
         p.mic = false;
+        p.preview = None;
         p.screen = false;
         p.camera = false;
         p.token = secret();
@@ -583,12 +613,18 @@ impl Room {
         u.tx = None;
         u.since = Instant::now();
         u.mic = false;
+        u.preview = None;
         u.screen = false;
         u.camera = false;
         self.forget(id);
         self.roster();
     }
     pub fn sweep(&mut self) {
+        for p in self.users.values_mut() {
+            if p.preview.as_ref().is_some_and(|pic| !pic.fresh()) {
+                p.preview = None;
+            }
+        }
         let expired: Vec<_> = self
             .users
             .iter()
@@ -637,8 +673,48 @@ impl Room {
             p.send(json!({"t":"end","reason":reason}));
         }
     }
+    // Only the local host can opt in to a public image. The URL is independent
+    // of the invitation and cannot authorize access to the room.
+    pub fn public_frame(&self, key: &str) -> Option<Vec<u8>> {
+        let host = self.users.get(&0)?;
+        if self.ended || self.locked || !host.screen || host.tx.is_none() {
+            return None;
+        }
+        let pic = host.preview.as_ref()?;
+        if !pic.fresh() || !matches(pic.public.as_ref()?,key) {
+            return None;
+        }
+        STANDARD.decode(pic.data.strip_prefix("data:image/jpeg;base64,")?).ok()
+    }
+    fn preview(&mut self, from: u32, image: String, public: bool) {
+        let p = self.users.get_mut(&from).unwrap();
+        if !p.screen || p.tx.is_none() || p.mask & 2 != 0 {
+            return;
+        }
+        if image.is_empty() {
+            if p.preview.take().is_some() {
+                self.all(json!({"t":"preview","id":from,"image":""}));
+            }
+            return;
+        }
+        if p.last_preview.is_some_and(|at| at.elapsed() < Duration::from_secs(3))
+            || !jpeg_ok(&image,384,24000) {
+            return;
+        }
+        let expose = public && from == 0 && !self.locked && self.pin.is_none()
+            && self.origin.starts_with("https://") && self.origin.ends_with(".trycloudflare.com");
+        let token = expose.then(secret);
+        let created = Instant::now();
+        p.last_preview = Some(created);
+        p.preview = Some(Preview { data: image.clone(), created, public: token.clone() });
+        self.all(json!({"t":"preview","id":from,"image":image,"ttl":150}));
+        if let Some(token) = token {
+            self.send(from, json!({"t":"publicFrame","url":format!("{}/preview/{token}.jpg",self.origin)}));
+        }
+    }
     fn stop(&mut self, id: u32) {
         if let Some(p) = self.users.get_mut(&id) {
+            p.preview = None;
             p.screen = false;
             self.views.retain(|&(_, b), _| id != b);
             self.roster()
@@ -665,6 +741,7 @@ impl Room {
         let actor = self.users[&from].role;
         let mask = self.users[&from].mask;
         match ev {
+            Event::Preview { image, public } => self.preview(from, image, public),
             Event::Invitation {
                 alias,
                 minutes,
@@ -944,6 +1021,33 @@ mod tests {
             0
         ));
         assert!(serde_json::from_str::<Event>(r#"{"t":"share","on":true,"id":0}"#).is_err());
+    }
+    #[test]
+    fn preview_scope_and_expiry() {
+        let mut r = room();
+        r.origin = "https://sala.trycloudflare.com".into();
+        let id=guest(&mut r);
+        let jpeg = format!("data:image/jpeg;base64,{}",STANDARD.encode(
+            [255u8,216,255,192,0,8,8,0,32,0,32,0,255,217]));
+        let send = |room: &mut Room, who| {
+            room.handle(who,Event::Preview{image:jpeg.clone(),public:true});
+        };
+        send(&mut r,0);
+        assert!(r.users[&0].preview.is_none());
+        r.handle(id,Event::Share{on:true});
+        send(&mut r,id);
+        assert!(r.users[&id].preview.as_ref().unwrap().public.is_none());
+        r.handle(0,Event::Share{on:true});
+        send(&mut r,0);
+        let key=r.users[&0].preview.as_ref().unwrap().public.clone().unwrap();
+        assert!(r.public_frame(&key).is_some());
+        assert!(r.public_frame(&r.invitation).is_none());
+        r.users.get_mut(&0).unwrap().preview.as_mut().unwrap().created -= Duration::from_secs(151);
+        assert!(r.public_frame(&key).is_none());
+        r.sweep();
+        assert!(r.users[&0].preview.is_none());
+        r.handle(id,Event::Share{on:false});
+        assert!(r.users[&id].preview.is_none());
     }
     #[test]
     fn authorization() {

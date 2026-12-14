@@ -65,7 +65,7 @@ export function volumeControl(u,kind,mesh){
  update();
  r.append(mute,range((voice?'Voz de ':'Som de ')+u.name,p,kind,()=>mesh.mixAll()));return r;
 }
-export function people({users,me,mesh,host,inspect,requestView,remove,send}){
+export function people({previews,users,me,mesh,host,inspect,requestView,remove,send}){
  const list=$('roster');list.replaceChildren();
  for(const u of users){
   const card=el('div','member');card.dataset.uid=u.id;
@@ -92,6 +92,15 @@ export function people({users,me,mesh,host,inspect,requestView,remove,send}){
    card.append(bar);
    if(u.screen){
     const active=!!mesh.inbound.get(u.id);
+    const preview=previews?.get(u.id);
+    if(preview&&!active){
+     const still=el('button','still');
+     still.setAttribute('aria-label','Abrir transmissão de '+u.name);
+     const img=el('img');img.alt='';img.src=preview.src;
+     still.append(img,el('span','','AO VIVO'));
+     still.onclick=()=>requestView(u.id,true);
+     card.append(still);
+    }
     const b=button(active?'eye-off':'eye',active?'Parar de assistir':'Assistir',()=>requestView(u.id,!active),'watch');
     b.append(el('span','',b.title));card.append(b);
    }
