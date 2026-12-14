@@ -299,17 +299,29 @@ mod imp {
         tokio::task::spawn_blocking(move || {
             let content = content()?;
             let windows = content.windows();
-            let titled = |exact: bool| {
-                windows.iter().find(|w| {
-                    w.title().is_some_and(|t| {
-                        !t.is_empty() && if exact { t == label } else { label.contains(&t) || t.contains(&label) }
-                    }) && w.owning_application().is_some()
-                })
-            };
-            let app = titled(true)
-                .or_else(|| titled(false))
-                .and_then(|w| w.owning_application())
-                .ok_or_else(|| io::Error::other("Janela não encontrada."))?;
+            let missing = || io::Error::other("Escolha o programa em Aplicativos para enviar o som.");
+            if label.is_empty() {
+                return Err(missing());
+            }
+            // Do not route another app's sound when a title is ambiguous.
+            let mut matched = None;
+            for exact in [true, false] {
+                for win in windows.iter() {
+                    let Some(title) = win.title() else { continue };
+                    if title.is_empty() || !(title == label || (!exact && label.contains(&title))) {
+                        continue;
+                    }
+                    let Some(owner) = win.owning_application() else { continue };
+                    if matched.as_ref().is_some_and(|(pid, _)| *pid != owner.process_id()) {
+                        return Err(missing());
+                    }
+                    matched = Some((owner.process_id(), owner));
+                }
+                if matched.is_some() {
+                    break;
+                }
+            }
+            let (_, app) = matched.ok_or_else(missing)?;
             if app.process_id() == own() {
                 return Err(io::Error::other("Escolha uma janela que não seja o Lume."));
             }

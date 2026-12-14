@@ -1,7 +1,7 @@
 const defaults={
  user:'',name:'',avatar:'',status:'online',note:'',performance:'balance',height:720,fps:30,bitrate:0,lowData:false,cameraHeight:720,cameraFPS:30,mirror:true,
  input:'',output:'',calls:90,streams:80,gain:100,gate:0,echo:true,noise:true,autoGain:true,
- bio:"",private:false,hideDevice:false,channel:"beta",autoUpdates:false,notifications:false,sounds:{},motion:"full",people:{}
+ bio:"",private:false,hideDevice:false,autoUpdates:false,notifications:false,sounds:{},motion:"full",people:{}
 };
 export const prefs=structuredClone(defaults);
 export async function load(){

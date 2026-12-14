@@ -377,6 +377,8 @@ fn interfaces() -> Vec<String> {
 /// Which page operations belong to each shell feature.
 fn owns(feature: &str, op: &str) -> bool {
     match feature {
+        "browserCapture" => op == "browserCapture",
+        "dataFolder" => op == "openData",
         "vault" => op == "vault",
         "updates" => matches!(op, "check" | "download" | "install" | "inCall"),
         "join" => op == "pending",

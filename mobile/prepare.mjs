@@ -13,6 +13,7 @@ for (const asset of [
   'lago.png',
   'lume.woff2',
   'lume.svg',
+  'lume.png',
   'lume.css',
   'pcm.js',
 ])
@@ -111,3 +112,5 @@ await edit(
 await edit(xml,'<manifest xmlns:android=', '<manifest xmlns:tools="http://schemas.android.com/tools" xmlns:android=');
 await insert(xml,'</manifest>','android.permission.SCHEDULE_EXACT_ALARM','    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove"/>');
 cap('sync');
+execFileSync(process.env.PYTHON || (process.platform==='win32'?'python':'python3'),
+  ['../scripts/mobile-icons.py'], {stdio:'inherit'});

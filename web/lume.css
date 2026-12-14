@@ -199,3 +199,56 @@ details{margin-top:18px}summary,a{color:var(--mint);cursor:pointer}summary{font-
 .link{display:inline;min-height:0;padding:0;border:none;color:var(--dim);font-weight:500;text-decoration:underline;font-size:inherit}.link:hover{color:inherit}
 /* App screen, not a web page: no selecting or dragging the interface itself. */
 .app{-webkit-user-select:none;user-select:none}.app img{-webkit-user-drag:none;pointer-events:none}.app input,.app textarea,.app #messages,.app #link{-webkit-user-select:text;user-select:text}
+
+/* Atualização e escolha do som */
+#dialog:has(#updatePanel:not([hidden])){width:min(490px,94vw)}
+.buildCard{display:flex;flex-wrap:wrap;gap:10px;margin:22px 0 16px}
+.buildCard>div{flex:1 1 150px;min-width:0;padding:14px 16px;border:1px solid var(--line);border-radius:15px;background:#0d1421}
+.buildCard strong{display:block;font-size:1.14rem;margin-top:4px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#targetBox{background:#122d30;border-color:#33685e;color:var(--mint)}
+#updateStatus{margin:12px 0;color:var(--ink)}
+#news{margin:15px 0}#news summary{color:var(--mint);cursor:pointer}
+#changes{white-space:pre-wrap;overflow-wrap:anywhere;max-height:170px;overflow:auto;font:inherit;font-size:.9rem}
+#downloadProgress{width:100%;height:8px;accent-color:var(--mint)}
+#picker,#updatePanel,#moreAudio{min-width:0;overflow-wrap:anywhere}
+#picker #pickText{font-size:.9rem;color:var(--dim);margin:8px 0 18px}
+#picker .soundLabel{font-weight:700;margin:8px 0}
+#soundChoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(108px,100%),1fr));gap:8px}
+#picker .soundChoice{display:flex;flex-direction:column;align-items:start;justify-content:start;gap:6px;width:100%;height:auto;padding:14px 10px;text-align:left;background:#101725;border:1px solid var(--line);border-radius:14px;white-space:normal}
+.soundChoice strong{font-size:.88rem}.soundChoice small{font-size:.76rem;font-weight:500;line-height:1.35;color:var(--dim)}
+#picker .soundChoice[aria-pressed=true]{border-color:var(--mint);color:var(--mint);background:#173637}
+#picker select{width:100%;min-width:0;text-overflow:ellipsis}
+#picker #soundInfo{color:var(--dim);margin:12px 0;line-height:1.45}
+#picker #pickError{color:var(--red);margin:10px 0}
+#pickError:empty{display:none}#appFilter{display:flex;gap:8px;align-items:center}
+#appFilter input{margin:0;min-width:0}#appFilter button{flex:none}
+#apps:not(:empty){border:1px solid var(--line);border-radius:12px;background:#0c1320;margin-top:10px;overscroll-behavior:contain}
+#apps .check{margin:0;padding:10px 12px;gap:10px;min-height:44px;font-weight:500;line-height:1.4}
+#apps .check+.check{border-top:1px solid var(--line)}
+#apps .check:has(:checked){color:var(--mint);background:#132b30}
+#apps .check input{width:18px;height:18px;margin:0;accent-color:var(--mint)}
+#apps span{min-width:0;overflow-wrap:anywhere}
+#picker #audioCount{margin:8px 0}#picker #go{margin-top:12px}
+#picker input[type=search]{border-radius:10px;padding:9px;width:100%;min-width:0;border:1px solid var(--line);background:var(--bg)}
+#access,#openData{font-size:.85rem;color:var(--dim);margin:6px 0 0}
+@media(max-width:550px){
+ #soundChoices{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #dialog:has(#picker:not([hidden])){padding:20px}
+ #picker .soundChoice{padding:9px 12px;gap:3px}
+ #picker .soundChoice small{display:none}
+ #picker #apps{max-height:150px}
+ #picker #go{position:sticky;bottom:0}
+}
+.zoomControls{position:absolute;z-index:2;top:52px;right:8px;max-width:calc(100% - 16px);display:flex;align-items:center;gap:4px;padding:5px;background:#101826f5;border:1px solid var(--line);border-radius:12px;box-shadow:0 5px 16px #0005;flex-wrap:wrap}
+.zoomControls button{padding:5px;min-height:32px;font-size:.8rem}
+.zoomControls .icon{width:32px;height:32px}.zoomControls svg{width:16px}
+.zoomControls output{min-width:47px;font-size:.84rem;text-align:center;font-variant-numeric:tabular-nums}
+.zoomReset{color:var(--mint)}.magnified video{cursor:grab;touch-action:none}
+.magnified video:active{cursor:grabbing}.tile .caption{gap:4px;padding-inline:7px}
+.tile .caption .icon{flex:none;padding:0}.tile .caption strong{min-width:0}
+.tile .wait{pointer-events:none}
+@media(pointer:coarse){.zoomControls button{min-height:38px}}
+.webOption{border-top:1px solid #ffffff20;padding-top:14px;margin-top:16px}
+.webOption p.fine{margin:6px 0 0;line-height:1.5}
+#handoff .link{padding:5px 0;text-decoration:underline;text-underline-offset:3px}
+#handoff .secondary{margin-top:9px}

@@ -87,7 +87,10 @@ impl lume::Shell for Desktop {
         let _ = self.restart.send(());
     }
     fn features(&self) -> &'static [&'static str] {
-        &["vault", "updates", "join"]
+        #[cfg(target_os = "macos")]
+        return &["vault", "updates", "join", "dataFolder", "browserCapture"];
+        #[cfg(not(target_os = "macos"))]
+        &["vault", "updates", "join", "dataFolder"]
     }
     fn call(&self, op: &str, args: Value) -> lume::ShellReply {
         let op = op.to_string();
@@ -109,6 +112,29 @@ impl lume::Shell for Desktop {
                     Ok(Value::Null)
                 }
                 "pending" => Ok(json!(pending)),
+                #[cfg(target_os = "macos")]
+                "browserCapture" => {
+                    let url = app.state::<Current>().core.lock().unwrap().as_ref()
+                        .map(|core| core.url().to_owned()).ok_or("Sala indisponível.")?;
+                    if !lume::open_browser(&url) {
+                        return Err("Não foi possível abrir o navegador padrão.".into());
+                    }
+                    Ok(Value::Null)
+                }
+                "openData" => {
+                    let dir = lume::default_data_dir().ok_or("Pasta indisponível.")?;
+                    std::fs::create_dir_all(&dir).map_err(|_| "Não foi possível criar a pasta.")?;
+                    #[cfg(windows)]
+                    let command = "explorer.exe";
+                    #[cfg(target_os = "macos")]
+                    let command = "/usr/bin/open";
+                    #[cfg(not(any(windows, target_os = "macos")))]
+                    let command = "xdg-open";
+                    // Fixed destination. No path, arguments or shell from the page.
+                    tokio::process::Command::new(command).arg(dir).spawn()
+                        .map_err(|_| "Não foi possível abrir a pasta.")?;
+                    Ok(Value::Null)
+                }
                 _ => updates.run(&app, &events, &op, &args).await,
             }
         })
@@ -142,13 +168,18 @@ fn room_window(app: &AppHandle, url: Url) -> tauri::Result<()> {
     // capture and its encoder at full speed while it is hidden.
     #[cfg(windows)]
     let builder = builder.additional_browser_args(concat!(
-        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion,msImageViewer,msEdgeImageViewer,msVisualSearch,msEdgeMouseGestures,msShowReadAloud,msEdgeTranslate,AutofillServerCommunication,UseEcoQoSForBackgroundProcess",
+        "--disable-features=msWebOOUI,msPdfOOUI,CalculateNativeWinOcclusion,msImageViewer,msEdgeImageViewer,msVisualSearch,msEdgeMouseGestures,msShowReadAloud,msEdgeTranslate,AutofillServerCommunication,UseEcoQoSForBackgroundProcess",
         " --disable-background-timer-throttling --disable-renderer-backgrounding",
         " --disable-backgrounding-occluded-windows"
     ));
     #[cfg(target_os = "macos")]
     let builder =
-        builder.background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
+        builder.initialization_script("window.lumeMacWindow = true;").background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
+    #[cfg(windows)]
+    let builder = match lume::default_data_dir() {
+        Some(root) => builder.data_directory(root.join("WebView2")),
+        None => builder,
+    };
     let window = builder.build()?;
     // The room is an app screen, not a web page: no browser menus, shortcuts,
     // zoom, autofill, image viewer or status bar.
@@ -338,12 +369,23 @@ fn clean_updates(name: &str) {
     for entry in dir.flatten() {
         let file = entry.file_name();
         let file = file.to_string_lossy();
-        if file.starts_with(&prefix)
-            && file.contains("-updater-")
-            && entry.file_type().is_ok_and(|t| t.is_dir())
-        {
-            let _ = std::fs::remove_dir_all(entry.path());
+        let Some((version, suffix)) = file.strip_prefix(&prefix)
+            .and_then(|v| v.split_once("-updater-")) else { continue };
+        if semver::Version::parse(version).is_err() || suffix.is_empty()
+            || !entry.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
         }
+        // Only delete known installer names. Leave other files and subdirectories alone.
+        let Ok(files) = std::fs::read_dir(entry.path()) else { continue };
+        for installer in files.flatten() {
+            if installer.file_type().is_ok_and(|t| t.is_file())
+                && ["exe", "msi"].iter().any(|ext| installer.file_name().to_string_lossy()
+                    == format!("{prefix}{version}-installer.{ext}"))
+            {
+                let _ = std::fs::remove_file(installer.path());
+            }
+        }
+        let _ = std::fs::remove_dir(entry.path());
     }
 }
 
@@ -415,6 +457,9 @@ mod tests {
         let tmp = std::env::temp_dir();
         let name = format!("LumeTeste{}", std::process::id());
         let old = tmp.join(format!("{name}-2.0.0-beta.8-updater-x1"));
+        let keep = tmp.join(format!("{name}-2.0.0-beta.8-updater-x2"));
+        std::fs::create_dir_all(&keep).unwrap();
+        std::fs::write(keep.join("notas.txt"), b"keep").unwrap();
         let other = tmp.join(format!("{name}-dados"));
         let foreign = tmp.join(format!("Outro{name}-2.0.0-updater-x1"));
         for d in [&old, &other, &foreign] {
@@ -424,7 +469,8 @@ mod tests {
         super::clean_updates(&name);
         assert!(!old.exists());
         assert!(other.exists() && foreign.exists());
-        for d in [&other, &foreign] {
+        assert!(keep.join("notas.txt").is_file());
+        for d in [&other, &foreign, &keep] {
             std::fs::remove_dir_all(d).unwrap();
         }
     }

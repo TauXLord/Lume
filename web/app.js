@@ -1,3 +1,4 @@
+import {handoff} from './handoff.js';
 import {updates} from './updates.js';
 import {effects,cue} from './effects.js';
 import {diagnostics,warning} from './diagnostics.js';
@@ -11,7 +12,10 @@ import {profile,prefs,load,save,invitation,code,thumbnail} from './settings.js';
 import {microphone,devices} from './audio.js';
 import {capture,sizing} from './capture.js';
 import {$,show,txt,el,icon,button,setButton,panel,confirmAction,avatar,range,toast,people,levels,Grid} from './view.js';
-const params=new URLSearchParams(location.hash.slice(1)),localKey=params.get('h'),invited=params.get('i');
+const returning=history.state?.lumeDownload;
+const params=new URLSearchParams(location.hash.slice(1)),localKey=params.get('h'),invited=params.get('i')||returning?.key;
+const pin=params.get('p')||returning?.pin;
+const inviteUrl=location.origin+'/#i='+invited+(pin?'&p='+pin:'');
 history.replaceState(null,'',location.pathname);
 let host=!!localKey,local=false,lan=false,started=false,closed=false,locked=false,me,capacity;
 let ws,endpoint,hello,sessionToken,mesh,grid,startTime,ticker,meter,attempt=0,deadline=0,nextAttempt,timeout;
@@ -64,7 +68,8 @@ $('presence').onchange=showPhoto;$('display').oninput=showPhoto;
 $('image').onchange=async()=>{try{photo=await thumbnail($('image').files[0]);showPhoto();txt('profileError','')}catch(e){txt('profileError',report(e))}};
 function validName(name){return /^[\p{L}\p{N} ._'-]{1,26}$/u.test(name)}
 $('saveProfile').onclick=()=>{
- const user=$('username').value.trim().toLowerCase(),name=$('display').value.trim();
+ const name=$('display').value.trim();
+ const user=$('username').value.trim().toLowerCase()||(username(name).length>=2?username(name):'lume'+crypto.randomUUID().slice(0,6));
  if(!/^[a-z0-9._-]{2,22}$/.test(user)||!validName(name)){txt('profileError','Preencha o nome e use 2 a 22 letras sem acento, números, ponto, hífen ou _ no usuário.');return}
  if(users.some(u=>u.id!==me&&(u.user===user||u.name.toLowerCase()===name.toLowerCase()))){txt('profileError','Nome ou usuário em uso na sala.');return}
  Object.assign(prefs,{bio:$('bio').value,private:$('private').checked,hideDevice:$('hideDevice').checked,avatar:photo,status:$('presence').value,note:$('note').value.trim(),user,name});save(true);syncProfile();$('name').value=name;
@@ -219,6 +224,11 @@ function message(m){
  case 'profile':profiles.set(m.id,m);break;
  case 'state':{
   const self=users.find(u=>u.id===me);
+  if(users.length)for(const incoming of m.users){
+   if(incoming.id===me)continue;
+   const previous=users.find(u=>u.id===incoming.id);
+   if(incoming.screen&&incoming.active&&!previous?.screen)cue('shareOn');
+  }
   if(users.length&&users.length!==m.users.length)cue(users.length<m.users.length?'enter':'leave');
   capacity=m.limit;configure(m,me);
   users=m.users.map(u=>({...profiles.get(u.id),...u}));locked=m.locked;
@@ -279,7 +289,7 @@ $('start').onsubmit=async e=>{
  try{
   let target;
   if(host)target={origin:location.origin,key:localKey};
-  else target=invitation(invited?location.origin+'/#i='+invited:$('address').value);
+  else target=invitation(invited?inviteUrl:$('address').value);
   if(window.mobileLume&&!target.host.endsWith('.trycloudflare.com'))throw Error('Use o convite de internet do anfitrião.');
   if(target.pin){if(!native?.relay)throw Error('Abra o convite de rede local no app Lume.');target.origin=await native.relay(target.origin,target.pin)}
   prefs.name=name;
@@ -334,20 +344,50 @@ $('options').onclick=async()=>{
 let audioVersion=0;
 // In the browser the call itself plays through the browser. Leave it out by default.
 const browsers=/chrom|firefox|brave|edge|opera|vivaldi|librewolf|zen/i;
+const audioCards={
+ app:['monitor-up','Janela','Som do programa'],
+ mix:['volume-2','Aplicativos','Escolher fontes'],
+ system:['sliders-horizontal','Sistema','Som do computador'],
+ none:['volume-x','Sem áudio','Só a imagem']
+};
+function soundChoices(){
+ const choices=$('soundChoices');choices.replaceChildren();
+ for(const [value,[sym,name,info]] of Object.entries(audioCards)){
+  if(![...$('audioMode').options].some(o=>o.value===value))continue;
+  const b=button(sym,name,()=>{$('audioMode').value=value;optionsAudio()},'soundChoice');
+  b.dataset.mode=value;b.append(el('strong','',name),el('small','',info));choices.append(b);
+ }
+}
+function countAudio(){
+ const mode=$('audioMode').value;
+ const inputs=[...$('apps').querySelectorAll('input')];
+ const checked=inputs.filter(x=>x.checked).length;
+ const n=mode==='omit'?inputs.length-checked:checked;
+ txt('audioCount',mode==='omit'?checked+' excluídos · '+n+' serão enviados':n+' selecionado(s)');
+}
+$('findApp').oninput=()=>{
+ const needle=$('findApp').value.trim().toLocaleLowerCase();
+ for(const label of $('apps').children)label.hidden=!label.textContent.toLocaleLowerCase().includes(needle);
+};
+$('scanAudio').onclick=()=>optionsAudio();
+$('apps').onchange=countAudio;
 async function optionsAudio(){
  const version=++audioVersion,mode=$('audioMode').value;
  const apps=$('apps');apps.replaceChildren();$('audioDevice').replaceChildren();
- show('apps',['mix','exclude','omit'].includes(mode));show('audioDevice',mode==='device');
+ for(const b of $('soundChoices').children)b.setAttribute('aria-pressed',b.dataset.mode===mode);
+ const picking=['mix','exclude','omit'].includes(mode);
+ show('appFilter',picking);show('audioCount',picking);$('findApp').value='';txt('audioCount','Procurando fontes…');
+ show('apps',picking);show('audioDevice',mode==='device');
  txt('soundInfo',{
   none:'O microfone continua independente da tela.',
-  system:'Inclui tudo o que toca no computador, como o Discord e outras chamadas, e pode causar eco. Prefira o som da janela escolhida.',
+  system:'Outras chamadas e notificações podem ser ouvidas. Para mais privacidade, selecione os aplicativos.',
   tab:'Escolha uma aba e habilite o áudio no seletor. O Lume recusa outra superfície neste modo.',
   window:'Selecione uma janela e escolha o áudio da janela no seletor. Depende do sistema e do navegador.',
   device:'Escolha uma entrada virtual que receba apenas o aplicativo desejado. Não selecione o microfone da chamada.',
   mix:'Marque apenas os aplicativos que deseja enviar. Os demais ficam fora da mistura, inclusive aplicativos que abrirem depois.',
   omit:'Marque as fontes que devem ficar de fora. Só as fontes atuais desmarcadas serão enviadas. Discord e o navegador da chamada começam marcados. Novas fontes não entram sozinhas.',
   exclude:'O Windows permite excluir uma árvore de processos. Para evitar vários aplicativos, use a seleção de fontes.',
-  app:'Escolha a janela do jogo, do vídeo ou da música no seletor. Só o som desse programa vai junto: o Discord e a chamada ficam de fora.'
+  app:'Escolha uma janela no seletor do sistema. O áudio inclui todo o programa, mesmo se ele tiver várias abas.'
  }[mode]);txt('pickError','');
  try{
   if(mode==='device'){
@@ -365,8 +405,9 @@ async function optionsAudio(){
     input.checked=x.id===-1||(mode==='omit'&&(/discord/i.test(x.label)||native.shell==='browser'&&browsers.test(x.label)));
     label.append(input,el('span','',x.label));apps.append(label);
    }
+   countAudio();
   }
- }catch{txt('pickError','Não foi possível consultar as entradas de áudio. Use uma fonte virtual ou compartilhe sem áudio.')}
+ }catch{if(version!==audioVersion)return;txt('audioCount','');txt('pickError','Não foi possível consultar as entradas de áudio. Use uma fonte virtual ou compartilhe sem áudio.')}
 }
 $('audioMode').onchange=optionsAudio;
 // System sound from the Rust core. On Windows only inside the app window, where
@@ -380,21 +421,23 @@ function selectSource(){
  sourceVersion++;$('go').disabled=false;
  $('audioMode').replaceChildren();
  const byWindow=!!native?.processAudio&&native.shell==='window'&&(platform==='win32'||platform==='darwin');
- if(byWindow)opt('audioMode','app','Som da janela escolhida (recomendado)');
+ if(byWindow)opt('audioMode','app','Som da janela');
  opt('audioMode','none','Sem áudio');
- opt('audioMode','system',nativeSystem()&&platform!=='linux'?'Todo o som do computador, menos o Lume (inclui Discord: pode dar eco)':'Áudio do sistema');
+ opt('audioMode','system',nativeSystem()&&platform!=='linux'?'Sistema sem o Lume':'Áudio do sistema');
  if(native?.shell!=='window'){
   opt('audioMode','tab','Som de uma aba');
   if(navigator.mediaDevices.getSupportedConstraints().windowAudio)opt('audioMode','window','Som de uma janela');
  }
  if(native?.processAudio){
-  opt('audioMode','mix','Som de aplicativos escolhidos');
-  opt('audioMode','omit','Aplicativos ativos com exclusões');
+  opt('audioMode','mix','Aplicativos selecionados');
+  opt('audioMode','omit','Excluir da lista atual');
   if(platform==='win32'&&native.shell==='window')opt('audioMode','exclude','Sistema exceto um aplicativo');
  }
  opt('audioMode','device','Entrada de áudio dedicada');
- optionsAudio();panel('picker');
- txt('pickText',native?.shell==='window'?'Depois de clicar em Iniciar transmissão, escolha a tela ou a janela no seletor do sistema. Jogos em janela aparecem como janelas.':'Escolha a fonte no seletor do navegador após clicar em Iniciar transmissão. Jogos em janela aparecem como janelas.');
+ soundChoices();optionsAudio();panel('picker');
+ txt('shareHeading',screen?'Trocar de tela':'Compartilhar tela');
+ txt('shareAction',screen?'Escolher nova fonte':'Escolher tela ou janela');
+ txt('pickText',screen?'A tela atual continua ao vivo até você confirmar a nova fonte.':'Selecione o áudio. Na próxima etapa, escolha a tela ou janela.');
 };
 $('go').onclick=async()=>{
  if(choosing)return;const old=screen;
@@ -411,6 +454,7 @@ $('go').onclick=async()=>{
   // call itself, on Linux from the monitor of the default output.
   const pick=mode==='system'&&nativeSystem()?(platform==='win32'?{mode:'exclude',ids:[-1]}:{mode:'mix',ids:[-2]}):{mode,ids};
   let result;result=await capture({...pick,device,surface:mode==='tab'?'browser':'window'},()=>{if(screen===result)endCapture()},toast,captureRequest.signal,controls);
+  result.isolated=mode==='app'||mode==='mix'&&ids.every(id=>id>0)||pick.mode==='exclude'&&pick.ids[0]===-1||mode==='system'&&platform==='darwin'&&nativeSystem();
   if(closed||generation!==epoch){result.close();return}
   // Swapping keeps the call: the new tracks replace the old ones in place.
   if(old){
@@ -436,8 +480,22 @@ function appScreen(){
 async function init(){
  native=window.lume=await bridge(localKey).catch(()=>null);platform=native?.platform;
  if(native?.shell==='window'||window.mobileLume)appScreen();
+ if(native?.openData){
+  show('openData');
+  $('openData').onclick=()=>native.openData().catch(()=>txt('profileError','Não foi possível abrir a pasta.'));
+ }
+ if(native?.browserCapture){
+  show('macHelp');
+  if(!navigator.mediaDevices?.getDisplayMedia)txt('macNote','Esta janela não oferece captura de tela. Para transmitir, abra a sala no navegador antes de entrar.');
+  $('macBrowser').onclick=async()=>{
+   try{
+    await native.browserCapture();
+    status('Continue no navegador','Deixe o Lume aberto durante a chamada. Se recebeu um convite, cole o link no navegador.');
+   }catch(e){error(e.message)}
+  };
+ }
  loadMedia();
- await load();updates();setupAdmin(send);await identity(localKey,()=>!!ws&&ws.readyState<2);effects(()=>!!screen?.audio||choosing&&!screen);diagnostics(()=>mesh);$('name').value=prefs.name;
+ await load();updates();setupAdmin(send);await identity(localKey,()=>!!ws&&ws.readyState<2);effects(()=>!!screen?.audio&&!screen.isolated||choosing&&!screen);diagnostics(()=>mesh);$('name').value=prefs.name;
  if(!window.isSecureContext||!window.RTCPeerConnection)return status('WebRTC indisponível','Abra o aplicativo ou use um navegador compatível com WebRTC.');
  if(window.mobileLume){
   show('notificationsRow');$('notifications').checked=prefs.notifications;
@@ -460,17 +518,34 @@ async function init(){
   for(const ip of await native.interfaces().catch(()=>[]))opt('route',ip,'Rede local · '+ip);
  }
  changeRole(!!localKey);show('start');
- if(invited){
-  fetch('/summary').then(r=>r.json()).then(s=>{if(s){txt('title',s.name||'Sala privada');txt('intro',s.count+' de '+s.limit+' pessoas · '+(s.locked?'Sala trancada':s.mode==='approval'?'Entrada com aprovação':'Confirme para entrar'));txt('handoffTitle',(s.name||'Sala privada')+' · abrindo o Lume…')}}).catch(()=>{});
+ if(invited&&!localKey){
+  try{invitation(inviteUrl)}catch{return status('Convite inválido','Peça um novo link ao anfitrião.')}
+  fetch('/summary').then(r=>r.json()).then(s=>{if(s){txt('title',s.name||'Sala privada');txt('intro',s.count+' de '+s.limit+' pessoas · '+(s.locked?'Sala trancada':s.mode==='approval'?'Entrada com aprovação':'Confirme para entrar'));txt('handoffTitle',(s.name||'Sala privada')+' · Convite')}}).catch(()=>{});
   // In a web browser the invitation hands over to the installed app. The
   // browser room stays available for people who cannot install it.
   if(!native&&!window.mobileLume){
-   const app='lume://join/'+encodeURIComponent(location.origin+'/#i='+invited);
+   const app='lume://join/'+encodeURIComponent(inviteUrl);
    show('start',false);show('handoff');
-   $('openApp').onclick=()=>{location.href=app};
-   $('install').onclick=()=>window.open('https://github.com/TauXLord/Lume/releases','_blank','noopener,noreferrer');
-   $('inBrowser').onclick=()=>{show('handoff',false);show('start')};
-   setTimeout(()=>{if(!document.hidden)location.href=app},400);
+   const releases='https://github.com/TauXLord/Lume/releases';
+   const flow=handoff({
+    visible:()=>!document.hidden&&document.hasFocus()&&!$('handoff').hidden,
+    open:()=>{location.href=app},
+    download:()=>{
+     // Restore the invitation on Back without putting its secret in a URL.
+     history.replaceState({lumeDownload:{key:invited,pin}},'',location.pathname);
+     location.assign(releases);
+    },
+    count:n=>{show('redirect',n>0);txt('seconds',String(n))}
+   });
+   $('openApp').onclick=flow.retry;
+   $('install').onclick=()=>{flow.stop();window.open(releases,'_blank','noopener,noreferrer')};
+   $('cancelRedirect').onclick=flow.stop;
+   $('inBrowser').onclick=()=>{flow.stop();show('handoff',false);show('start')};
+   document.addEventListener('visibilitychange',()=>{if(document.hidden)flow.stop()});
+   window.addEventListener('blur',flow.stop);
+   window.addEventListener('pagehide',flow.stop);
+   window.addEventListener('pageshow',e=>{if(e.persisted)history.replaceState(null,'',location.pathname)});
+   if(!returning)flow.start();
   }
  }
  if(native?.onJoin){

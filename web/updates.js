@@ -5,58 +5,52 @@ export function updates() {
   const native = window.lume;
   if (!native?.onUpdate) return;
   show('versions');
-  let manual = false;
-  let busy = false;
+  txt('installedVersion', native.version);
+  let busy = false, manual = false;
   function lock(value) {
     busy = value;
-    for (const id of ['channel', 'automatic', 'checkNow', 'download', 'installUpdate'])
-      $(id).disabled = value;
+    for (const id of ['automatic','checkNow','download','installUpdate']) $(id).disabled = value;
   }
-  function run(action) {
+  async function run(action, message) {
     if (busy) return;
     lock(true);
-    action().catch(() => {
-      manual = false;
-      txt('updateStatus', 'A comunicação com o aplicativo falhou. Tente novamente.');
-    }).finally(() => lock(false));
+    txt('updateStatus',message);
+    try { await action(); }
+    catch { txt('updateStatus','O aplicativo não respondeu. Tente novamente.'); }
+    finally { lock(false); manual=false; }
   }
-  native.onUpdate((m) => {
-    txt('updateStatus', m.text || 'Baixando… ' + m.percent + '%');
-    if (m.notes !== undefined) txt('changes', m.notes);
-    show('download', m.phase === 'found' || m.retry === 'download');
-    show('installUpdate', m.phase === 'ready');
-    show('downloadProgress', m.phase === 'progress');
-    if (m.phase === 'progress') $('downloadProgress').value = m.percent;
-    if (!manual && ['found', 'ready'].includes(m.phase)) toast(m.text);
-    if (m.phase !== 'progress') manual = false;
+  native.onUpdate(m => {
+    txt('updateStatus',m.text || 'Baixando… ' + m.percent + '%');
+    if (m.version || m.phase === 'idle') {
+      txt('targetVersion', m.version || '');
+      show('targetBox',!!m.version);
+    }
+    if (m.notes !== undefined || m.phase === 'idle') {
+      txt('changes',m.notes || '');
+      show('news',!!m.notes);
+    }
+    show('download',m.phase === 'found' || m.retry === 'download');
+    show('installUpdate',m.phase === 'ready');
+    show('downloadProgress',m.phase === 'progress');
+    if (m.phase === 'progress') $('downloadProgress').value=m.percent;
+    if (!manual && ['found','ready'].includes(m.phase)) toast(m.text);
   });
-  $('channel').value = prefs.channel;
-  $('channel').onchange = () => {
-    prefs.channel = $('channel').value;
+  $('automatic').checked=prefs.autoUpdates;
+  $('automatic').onchange=()=>{
+    prefs.autoUpdates=$('automatic').checked;
     save(true);
-    check(true);
+    if(prefs.autoUpdates)check(true);
   };
-  $('automatic').checked = prefs.autoUpdates;
-  $('automatic').onchange = () => {
-    prefs.autoUpdates = $('automatic').checked;
-    save(true);
-    if (prefs.autoUpdates) check(true);
-  };
-  function check(user = false) {
-    run(() => {
-      manual = user;
-      txt('updateStatus', 'Consultando…');
-      txt('changes', '');
-      show('download', false);
-      show('installUpdate', false);
-      return native.check(prefs.channel, prefs.autoUpdates);
-    });
+  function check(user=false) {
+    if(busy)return;
+    manual=user;
+    run(()=>native.check(prefs.autoUpdates),'Verificando atualizações…');
   }
-  $('versions').onclick = () => panel('updatePanel');
-  $('checkNow').onclick = () => check(true);
-  $('download').onclick = () => run(() => native.download());
-  $('installUpdate').onclick = () => run(() => native.install());
+  $('versions').onclick=()=>panel('updatePanel');
+  $('checkNow').onclick=()=>check(true);
+  $('download').onclick=()=>run(()=>native.download(),'Baixando e verificando a assinatura…');
+  $('installUpdate').onclick=()=>run(()=>native.install(),'Preparando a instalação…');
   native.call(false);
-  setTimeout(check, 3000);
-  setInterval(check, 6 * 3600000);
+  setTimeout(check,3000);
+  setInterval(check,6*3600000);
 }

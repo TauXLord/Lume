@@ -22,7 +22,7 @@ export async function capture({mode,ids,device,surface},ended,warn,signal,change
  try{
  check();
  const wants=mode==='system'||mode==='tab'||mode==='window';
- screen=await navigator.mediaDevices.getDisplayMedia({video:{displaySurface:surface},audio:wants,systemAudio:mode==='system'?'include':'exclude',windowAudio:mode==='window'?'window':'exclude',selfBrowserSurface:'exclude',surfaceSwitching:'exclude'});
+ screen=await navigator.mediaDevices.getDisplayMedia({video:{displaySurface:surface,frameRate:{ideal:Number(prefs.fps)||30}},audio:wants,systemAudio:mode==='system'?'include':'exclude',windowAudio:mode==='window'?'window':'exclude',selfBrowserSurface:'exclude',surfaceSwitching:'exclude'});
  check(screen);
  const track=screen.getVideoTracks()[0];track.onended=lost;
  const actual=track.getSettings().displaySurface;

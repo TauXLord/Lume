@@ -59,7 +59,6 @@ async function forget() {
   $('name').value='';save(true);
   token = '';
   txt('access', 'Conta');
-  $('recoveryKey').value = '';
   await native?.vault?.(null);
 }
 export async function proof(challenge, endpoint) {
@@ -96,8 +95,7 @@ function render() {
   show('loginPanel', !account);
   show('accountPanel', !!account);
   show('rememberRow', !!native?.vault);
-  show('recoveryBox', !!$('recoveryKey').value);
-  txt('access', account ? '@' + account.user : 'Conta');
+  txt('access', account ? 'Gerenciar @' + account.user : 'Acessar conta antiga');
   if (!account) return;
   txt('accountName', '@' + account.user);
   $('myID').value = account.id;
@@ -172,7 +170,6 @@ async function execute(op, data = {}) {
       loadProfile();
       await syncProfile();
     }
-    if (result.recovery) $('recoveryKey').value = result.recovery;
     $('otherID').value = '';
   } catch (e) {
     txt('loginError', e.message);
@@ -206,12 +203,11 @@ export async function identity(localKey, active) {
     for (const k of [
       'loginPassword',
       'recovery',
-      'recoveryKey',
       'deletePassword',
     ])
       $(k).value = '';
   });
-  for (const op of ['register', 'login', 'recover'])
+  for (const op of ['login', 'recover'])
     $(op).onclick = () => {
       if (inRoom())
         return txt('loginError', 'Saia da sala antes de mudar de identidade.');

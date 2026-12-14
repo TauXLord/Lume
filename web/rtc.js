@@ -105,11 +105,13 @@ export class Mesh {
     // Screen content defaults to keeping the resolution, which drops a game to a
     // few frames per second when the upload or the encoder is short.
     const degradation=goal.fps>=24?'maintain-framerate':'balanced';
-    const key=JSON.stringify(enc)+degradation;if(p.last===key)continue;
-    Object.assign(params.encodings[0],enc);params.degradationPreference=degradation;
+    const priority=level>1?'high':'low';
+    const key=JSON.stringify(enc)+degradation+priority;if(p.last===key)continue;
+    Object.assign(params.encodings[0],enc,{priority});params.degradationPreference=degradation;
     try{
      try{await sender.setParameters(params)}
-     catch{const again=sender.getParameters();Object.assign(again.encodings[0],enc);await sender.setParameters(again)}
+     catch{const again=sender.getParameters();Object.assign(again.encodings[0],enc);again.degradationPreference=degradation;
+      try{await sender.setParameters(again)}catch{const fallback=sender.getParameters();Object.assign(fallback.encodings[0],enc);await sender.setParameters(fallback)}}
      p.last=key}
     catch{
      if(level===1){await sender.replaceTrack(null);this.warn('Prévia indisponível para este par. Use o destaque.')}
@@ -178,10 +180,10 @@ export class Mesh {
     if(this.outbound.get(p.id)&&this.tracks[0]){
      p.ratio=adapt(p.ratio,p.stats.loss,p.stats.rtt||0,p.stats.reason);this.schedule(p);
      const fps=Number(prefs.fps)||30;
-     this.hungry=starved(p.stats,fps)&&this.outbound.get(p.id)>1?(this.hungry||0)+1:0;
-     if(this.hungry===3&&this.tracks[0]!==this.warnedTrack){
+     p.hungry=starved(p.stats,fps)&&this.outbound.get(p.id)>1?(p.hungry||0)+1:0;
+     if(p.hungry===3&&this.tracks[0]!==this.warnedTrack){
       this.warnedTrack=this.tracks[0];
-      this.warn('A captura está recebendo só '+Math.round(p.stats.sourceFps)+' de '+fps+' FPS: a placa de vídeo está ocupada pelo jogo. Limite o FPS do jogo para deixar uma folga.');
+      this.warn('A captura está recebendo só '+Math.round(p.stats.sourceFps)+' de '+fps+' FPS. Verifique a fonte ou reduza o FPS do jogo para testar.');
      }
     }
    }catch{}finally{p.busy=false}

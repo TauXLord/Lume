@@ -37,7 +37,7 @@ try{
  await a.keyboard.press('Escape');
  const b=await ctx.newPage();b.on('pageerror',e=>errors.push(e.message));
  await b.goto(invite);await b.waitForSelector('#handoff:not([hidden])');
- assert.match(await b.textContent('#handoff'),/Abrir no Lume/);await b.click('#inBrowser');await b.waitForSelector('#start:not([hidden])');
+ assert.match(await b.textContent('#handoff'),/Abrir no Lume/);assert.match(await b.textContent('#webNotice'),/desempenho menor/);await b.click('#inBrowser');await b.waitForSelector('#start:not([hidden])');
  await b.fill('#name','Bia');await b.click('#action');
  await a.waitForSelector('#queue .request');await a.click('#queue .request button.primary');
  await b.waitForSelector('#room:not([hidden])');
@@ -69,6 +69,11 @@ try{
  });
  let r=false;for(let i=0;i<30&&!r;i++){r=await probe();if(!r)await new Promise(x=>setTimeout(x,1000))}
  assert.ok(r,'vídeo e som recebidos');
+ await b.getByRole('button',{name:'Ajustar visualização'}).first().click();
+ await b.getByRole('button',{name:'Ampliar visualização'}).first().click();
+ assert.equal(await b.textContent('.zoomLevel'),'125%');
+ await b.click('.zoomReset');
+ assert.equal(await b.textContent('.zoomLevel'),'100%');
  console.log(`OK • convidada recebe vídeo ${r.w}x${r.h} e o som do aplicativo, pico ${r.peak.toFixed(2)}`);
  // Voice detection in Rust/WebAssembly, served by the core to both pages.
  for(const p of [a,b])assert.ok(await p.evaluate(()=>!!globalThis.lumeMedia?.make().voice),'WebAssembly carregado');

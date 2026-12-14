@@ -1,6 +1,6 @@
 """Writes latest.json, the file the app's updater reads from a GitHub release.
 
-Usage: python scripts/latest.py dist v2.0.0-beta.9
+Usage: python scripts/latest.py dist v2.0.0-beta.10
 
 Each platform points at one package of the same release and carries the
 minisign signature made in CI. The app checks that signature against the
@@ -11,10 +11,10 @@ import datetime, json, pathlib, re, sys
 REPO = "TauXLord/Lume"
 # Updater platform key, then the package name pattern from the bundle job.
 PACKAGES = {
-    "windows-x86_64-nsis": r"_x64-setup\.exe$",
-    "darwin-aarch64-app": r"^Lume-aarch64-apple-darwin\.app\.tar\.gz$",
-    "darwin-x86_64-app": r"^Lume-x86_64-apple-darwin\.app\.tar\.gz$",
-    "linux-x86_64-deb": r"_amd64\.deb$",
+    "windows-x86_64-nsis": r"^Lume-Windows-64bits-Instalar\.exe$",
+    "darwin-aarch64-app": r"^Atualizacao-Mac-Apple-Silicon\.app\.tar\.gz$",
+    "darwin-x86_64-app": r"^Atualizacao-Mac-Intel\.app\.tar\.gz$",
+    "linux-x86_64-deb": r"^Lume-Linux-Ubuntu-Debian-64bits\.deb$",
 }
 
 

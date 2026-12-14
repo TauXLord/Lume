@@ -106,3 +106,23 @@ test('relatório de RTP, unidades decimais e exclusão de dados privados',()=>{
  assert.equal(report.tracks[0].encodeMs,5);assert.equal(report.route,'TURN');assert.equal(report.rttMs,125);
  assert.doesNotMatch(JSON.stringify(report),/private-track|secret|192\.0\.2/);
 });
+
+import {handoff} from '../web/handoff.js';
+function simulate(){
+ let visible=true,queued,events=[];
+ const flow=handoff({visible:()=>visible,open:()=>events.push('open'),download:()=>events.push('download'),
+  count:n=>{if(n)events.push(n)},schedule:fn=>{queued=fn;return 1},cancel:()=>queued=null});
+ flow.start();
+ return {...flow,events,hide:()=>visible=false,step:()=>queued?.(),finish:()=>{for(let i=0;i<10;i++)queued?.()}};
+}
+test('convite aguarda seis segundos e encaminha para downloads uma vez',()=>{
+ const flow=simulate();flow.finish();
+ assert.deepEqual(flow.events,[6,'open',5,4,3,2,1,'download']);
+});
+test('convite respeita abertura do app, cancelamento, nova tentativa e entrada web',()=>{
+ for(const action of ['hide','stop','retry']){
+  const flow=simulate();flow.step();flow[action]();flow.finish();
+  assert.equal(flow.events.includes('download'),false);
+ }
+ const web=simulate();web.stop();web.finish();assert.deepEqual(web.events,[]);
+});

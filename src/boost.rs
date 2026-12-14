@@ -18,6 +18,8 @@ mod imp {
 
     static RUNNING: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
 
+    static APPLY: Mutex<()> = Mutex::new(());
+
     fn tree() -> Vec<u32> {
         use sysinfo::{ProcessRefreshKind, ProcessesToUpdate};
         let Ok(mut sys) = sysinfo::System::new() else {
@@ -107,6 +109,8 @@ mod imp {
                 let flag = stop.clone();
                 *running = Some(stop);
                 std::thread::spawn(move || {
+                    // A previous share must finish restoring priority before a new one starts.
+                    let _guard = APPLY.lock().unwrap();
                     while !flag.load(Ordering::SeqCst) {
                         for pid in tree() {
                             apply(pid, true);

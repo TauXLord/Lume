@@ -244,7 +244,11 @@ async fn attempt(
     protocol: Option<&str>,
     limit: Duration,
 ) -> Result<(String, Tunnel), Failure> {
-    let file = std::env::temp_dir().join(format!("lume-{}.yml", secret()));
+    let runtime = crate::default_data_dir()
+        .map(|root| root.join("runtime"))
+        .filter(|p| fs::create_dir_all(p).is_ok())
+        .unwrap_or_else(std::env::temp_dir);
+    let file = runtime.join(format!("lume-{}.yml", secret()));
     let mut f = fs::File::create_new(&file).map_err(|_| Failure::Other)?;
     let cfg = Config(file);
     std::io::Write::write_all(&mut f, b"{}\n").map_err(|_| Failure::Other)?;

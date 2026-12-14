@@ -49,9 +49,14 @@ export function connect(key){
     remote:body=>call('remote',body),
    };
    // Saved sign-in in the system keychain. undefined reads, null removes.
+   if(has('browserCapture')){
+    if(window.lumeMacWindow)lume.browserCapture=()=>call('browserCapture');
+    else lume.shell='browser';
+   }
+   if(has('dataFolder'))lume.openData=()=>call('openData');
    if(has('vault'))lume.vault=token=>call('vault',token===undefined?{op:'read'}:token===null?{op:'remove'}:{op:'write',token});
    if(has('updates'))Object.assign(lume,{
-    check:(channel,automatic)=>call('check',{channel,automatic}),download:()=>call('download'),install:()=>call('install'),
+    check:automatic=>call('check',{automatic}),download:()=>call('download'),install:()=>call('install'),
     call:active=>call('inCall',{active:active!==false}),
     onUpdate(fn){listeners.update.push(fn)},
    });

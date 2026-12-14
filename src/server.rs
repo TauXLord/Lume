@@ -284,12 +284,17 @@ fn routes(server: Arc<Server>, admin: bool) -> Router {
             asset!("app.js", "text/javascript; charset=utf-8"),
         )
         .route(
+            "/handoff.js",
+            asset!("handoff.js", "text/javascript; charset=utf-8"),
+        )
+        .route(
             "/rtc.js",
             asset!("rtc.js", "text/javascript; charset=utf-8"),
         )
         .route("/lume.css", asset!("lume.css", "text/css; charset=utf-8"))
         .route("/lago.png", asset!("lago.png", "image/png"))
         .route("/lume.svg", asset!("lume.svg", "image/svg+xml"))
+        .route("/lume.png", asset!("lume.png", "image/png"))
         .route("/lume.woff2", asset!("lume.woff2", "font/woff2"))
         .route(
             "/audio.js",

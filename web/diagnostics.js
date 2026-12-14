@@ -203,7 +203,7 @@ export function diagnostics(getMesh) {
                 t.limit && t.limit !== 'none'
                   ? 'limite: ' + ({ cpu: 'processador', bandwidth: 'internet' }[t.limit] || t.limit)
                   : t.captureFps != null && t.captureFps < (Number(prefs.fps) || 30) * 0.5
-                    ? 'limite: placa de vídeo ocupada'
+                    ? 'captura abaixo da meta'
                     : '',
                 t.Mbps != null ? t.Mbps + ' Mbps' : '',
                 t.MBps != null ? t.MBps + ' MB/s' : '',
