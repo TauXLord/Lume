@@ -1,5 +1,11 @@
 # Histórico do Lume
 
+## 2.0.0-beta.10.1 — teste no Android
+
+- Compartilhamento nativo da tela com autorização a cada sessão e parada pelo Android ou pelo Lume. Sem áudio interno dos aplicativos.
+- Câmera com prévia, seleção de lente, nova tentativa com restrições menores e modo compatível via CameraX. Botões de vídeo com texto no celular.
+- O APK de teste tem o nome Lume Vídeo e mantém a instalação da Beta 10 separada.
+
 ## 2.0.0-beta.10 — em revisão
 
 - Convite com tentativa de abrir o aplicativo, acesso aos downloads do GitHub e aviso antes de continuar na web. A contagem pode ser cancelada. Reabrir o mesmo endereço em até 15 minutos evita repetir o redirecionamento quando o navegador permite armazenamento.
