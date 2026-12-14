@@ -96,8 +96,8 @@ async function edit(file, pattern, replacement) {
 await edit(xml, 'android:allowBackup="true"', 'android:allowBackup="false"');
 await edit(
   'android/app/build.gradle',
-  /versionCode 1\s+versionName "1.0"/,
-  'versionCode 200010\n        versionName "2.0.0-beta.10"',
+  /versionCode (?:1|200010|200011)\s+versionName "[^"]+"/,
+  'versionCode 200011\n        versionName "2.0.0-beta.10.1"',
 );
 await edit(
   'ios/App/App.xcodeproj/project.pbxproj',
@@ -111,6 +111,39 @@ await edit(
 );
 await edit(xml,'<manifest xmlns:android=', '<manifest xmlns:tools="http://schemas.android.com/tools" xmlns:android=');
 await insert(xml,'</manifest>','android.permission.SCHEDULE_EXACT_ALARM','    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove"/>');
+const java = 'android/app/src/main/java/app/lume/mobile/';
+for (const file of ['FramePort.java','LumeCapture.java','ProjectionService.java'])
+  await copyFile('native/android/'+file, java+file);
+const activity = java+'MainActivity.java';
+await edit(activity,/extends BridgeActivity\s*\{\s*\}/, `extends BridgeActivity {
+    @Override protected void onCreate(android.os.Bundle state) {
+        registerPlugin(LumeCapture.class);
+        super.onCreate(state);
+    }
+}`);
+if (!(await readFile(activity,'utf8')).includes('registerPlugin(LumeCapture.class)'))
+  throw Error('Registre LumeCapture na MainActivity personalizada.');
+await insert(xml,'</manifest>','android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION',`
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>`);
+await insert(xml,'</application>','.ProjectionService',`
+        <service android:name=".ProjectionService" android:exported="false"
+            android:stopWithTask="true" android:foregroundServiceType="mediaProjection"/>`);
+const gradle = 'android/app/build.gradle';
+await insert(gradle,'    implementation fileTree','androidx.camera:camera-camera2',`
+    implementation "androidx.webkit:webkit:$androidxWebkitVersion"
+    implementation "androidx.camera:camera-camera2:1.4.2"
+    implementation "androidx.camera:camera-lifecycle:1.4.2"`);
+// Test APKs have ephemeral signing keys. Keep the installed Beta 10 and its data intact.
+await insert(gradle,'        release {','applicationIdSuffix ".video"',`
+        debug {
+            applicationIdSuffix ".video"
+        }`);
+await mkdir('android/app/src/debug/res/values',{recursive:true});
+await writeFile('android/app/src/debug/res/values/strings.xml',`<resources>
+    <string name="app_name">Lume Vídeo</string>
+    <string name="title_activity_main">Lume Vídeo</string>
+</resources>`);
 cap('sync');
 execFileSync(process.env.PYTHON || (process.platform==='win32'?'python':'python3'),
   ['../scripts/mobile-icons.py'], {stdio:'inherit'});

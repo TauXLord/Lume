@@ -129,6 +129,13 @@ function redraw(){
  txt('count',users.length+'/'+capacity);
  txt('prompt',active.length?'Telas disponíveis':users.length<=1?'Tudo pronto por aqui':'Quem vai transmitir?');
  txt('sub',active.length?'Escolha Assistir ao lado de um participante.':users.length<=1?(local?'Abra o convite em outra aba para testar.':'Use Convidar para chamar seus amigos.'):'Use Compartilhar tela para iniciar sua transmissão.');
+ if(window.mobileLume?.screen&&screen){
+  txt('prompt','Você está compartilhando a tela');
+  txt('sub','Volte ao aplicativo que quer mostrar. Para encerrar, toque em Parar transmissão.');
+ }else if(window.mobileLume&&camera&&!active.length){
+  txt('prompt','Câmera ligada');
+  txt('sub','Veja seu vídeo em Pessoas. Toque em Câmera para desligar ou trocar a lente.');
+ }
  setButton('lock',locked?'lock-open':'lock-keyhole',locked?'Destrancar sala':'Trancar sala',locked?'Destrancar sala':'Trancar sala');
  people({users,me,mesh,inspect,host:users.find(u=>u.id===me)?.role>=2,requestView:watch,send,remove:u=>confirmAction('Remover participante?',u.name+' perderá o acesso à sessão. Tranque a sala para impedir novos pedidos.',()=>send({t:'remove',id:u.id}))});
  levels(mesh,me,talking);grid?.sync();
@@ -143,7 +150,7 @@ function controls(){
  const mask=users.find(u=>u.id===me)?.mask||0;
  $('mic').disabled=!!(mask&1);$('camera').disabled=!!(mask&4);
  $('camera').setAttribute('aria-pressed',!!camera);
- show('swap',!!screen&&!choosing);
+ show('swap',!!screen&&!choosing&&!window.mobileLume?.screen);
  setButton('mic',mic?'mic':'mic-off',mic?'Desligar microfone':'Ligar microfone','',!!mic);
  setButton('sound',muted?'volume-x':'volume-2',muted?'Ouvir a sala':'Silenciar a sala','',muted);
  const label=screen?'Parar transmissão':choosing?'Escolhendo…':'Compartilhar tela';
@@ -335,7 +342,7 @@ function presets(){
  $('preset').value=prefs.performance;$('resolution').value=prefs.height;$('fps').value=prefs.fps;
 }
 function adjust(){
- save();grid?.update();if(screen)sizing(screen.track).catch(()=>toast('Limite de vídeo indisponível para essa fonte.')).finally(update);
+ save();grid?.update();if(screen&&!window.mobileLume?.screen)sizing(screen.track).catch(()=>toast('Limite de vídeo indisponível para essa fonte.')).finally(update);
 }
 $('preset').onchange=()=>{
  prefs.performance=$('preset').value;
@@ -437,6 +444,10 @@ $('share').onclick=()=>screen?endCapture():selectSource();
 $('swap').onclick=()=>selectSource();
 function selectSource(){
  if(choosing)return;
+ if(window.mobileLume?.screen){
+  $('audioMode').replaceChildren();opt('audioMode','none','Sem áudio');
+  panel('androidShare');return;
+ }
  if(!navigator.mediaDevices?.getDisplayMedia)return toast('Este dispositivo não oferece captura de tela.');
  sourceVersion++;$('go').disabled=false;
  $('audioMode').replaceChildren();
@@ -459,6 +470,7 @@ function selectSource(){
  txt('shareAction',screen?'Escolher nova fonte':'Escolher tela ou janela');
  txt('pickText',screen?'A tela atual continua ao vivo até você confirmar a nova fonte.':'Selecione o áudio. Na próxima etapa, escolha a tela ou janela.');
 };
+$('startProjection').onclick=()=>$('go').onclick();
 $('go').onclick=async()=>{
  if(choosing)return;const old=screen;
  const choice=$('audioMode').value,mode=choice==='omit'?'mix':choice;
@@ -525,6 +537,7 @@ async function init(){
  await load();updates();setupAdmin(send);await identity(localKey,()=>!!ws&&ws.readyState<2);effects(()=>!!screen?.audio&&!screen.isolated||choosing&&!screen);diagnostics(()=>mesh);$('name').value=prefs.name;
  if(!window.isSecureContext||!window.RTCPeerConnection)return status('WebRTC indisponível','Abra o aplicativo ou use um navegador compatível com WebRTC.');
  if(window.mobileLume){
+  document.documentElement.classList.add('mobile');
   show('notificationsRow');$('notifications').checked=prefs.notifications;
   $('notifications').onchange=async()=>{
    prefs.notifications=$('notifications').checked&&await window.mobileLume.enable().catch(()=>false);

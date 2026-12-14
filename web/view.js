@@ -197,7 +197,9 @@ export class Grid{
   return tile;
  }
  sync(){
-  const current=this.users().filter(u=>u.screen&&u.active&&(u.id===this.me||this.selected.has(u.id)));
+  // An Android projection may include Lume itself. Avoid a recursive mirror.
+  const current=this.users().filter(u=>u.screen&&u.active&&
+    (u.id===this.me ? !window.mobileLume?.screen : this.selected.has(u.id)));
   for(const [id] of this.tiles)if(!current.some(u=>u.id===id))this.drop(id);
   for(const u of current){
    const t=this.tiles.get(u.id)||this.add(u);
