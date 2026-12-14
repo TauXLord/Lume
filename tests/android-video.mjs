@@ -81,7 +81,13 @@ async function consent(camera){
 }
 try {
   console.log(await evaluate('navigator.userAgent'));
-  await evaluate(`window.issues=[];
+  await evaluate(`window.issues=[];window.pcmPeak=0;window.pcmCount=0;
+    addEventListener('message',e=>{
+      if(!(e.data instanceof ArrayBuffer)||e.data.byteLength<20||new DataView(e.data).getUint32(0,true)!==0x314d4350)return;
+      window.pcmCount++;
+      const samples=new Int16Array(e.data,20);
+      for(let i=0;i<samples.length;i+=16)window.pcmPeak=Math.max(window.pcmPeak,Math.abs(samples[i]));
+    });
     addEventListener('unhandledrejection',e=>issues.push(String(e.reason)));
     addEventListener('message',e=>{if(e.data instanceof ArrayBuffer && !window.frameInfo)
       window.frameInfo=[!!e.source,e.data.byteLength]});
@@ -138,9 +144,11 @@ try {
   await evaluate(`window.audioStats=async()=>[...(await rx.getStats()).values()]
     .filter(s=>s.type==='inbound-rtp' && s.kind==='audio')
     .map(s=>[s.packetsReceived,s.totalAudioEnergy])`);
+  shell('cmd','media_session','volume','--stream','3','--set','12');
   shell('am','start','-W','-n','test.lume.tone/.Tone');
   await until(async()=> (await evaluate('audioStats()')).some(([packets])=>packets>10),'audio packets');
   await wait(3600);
+  console.log('PCM [packets, peak]',await evaluate('[pcmCount,pcmPeak]'));
   const sound=await evaluate('audioStats()');
   console.log('Playback receiver [packets, energy]',sound);
   if(!sound.some(([,energy])=>energy>0.00001))console.warn('::warning::Áudio sem energia mensurável no emulador.');

@@ -23,6 +23,8 @@ Abra **Áudio e desempenho → Prévias e Discord** dentro da sala. Os controles
 - **Publicar convite** permite que pessoas com acesso ao perfil usem o link conforme as regras da sala. O botão de assistir abre o convite e não inicia o vídeo sozinho. Para invalidar um link já copiado, renove o convite na sala. Para publicar o novo link, autorize novamente.
 - **Publicar a prévia desta transmissão** exige uma imagem habilitada e uma tela em transmissão. Só o anfitrião de uma sala de internet destrancada pode publicar imagem ou convite. A autorização da imagem termina ao mudar de fonte ou parar. Qualquer pessoa com o endereço da imagem pode acessá-la enquanto estiver disponível. Cópias externas podem persistir. O Discord controla se, onde e quando a imagem e os botões aparecem.
 
+Em **Rich Presence → Recursos de arte**, envie [o ícone oficial](../Lume.icon/Assets/Lume.png) com a chave `lume`. O Lume solicita essa arte estática quando não há uma imagem pública selecionada. A imagem de apresentação 1024 × 576 do portal é para convites nativos do Discord. O botão com o link do Lume abre o endereço de entrada da sala e não cria um convite nativo do Discord.
+
 A prévia é uma imagem de atividade experimental. O Lume não envia o vídeo ao Discord. O aplicativo móvel pode enviar prévias para a sala, mas ainda não publica atividade no Discord.
 
 ## Funcionamento e validação

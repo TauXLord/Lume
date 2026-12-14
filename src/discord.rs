@@ -67,7 +67,8 @@ impl Presence {
         }
         buttons.push(json!({"label":"Baixar Lume","url":DOWNLOAD}));
         let mut activity=json!({"type":if self.mode=="watch" {3} else {0},
-            "details":details,"buttons":buttons});
+            "details":details,"buttons":buttons,
+            "assets":{"large_image":"lume","large_text":"Lume"}});
         let now=SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
         if self.start>0 && self.start<=now {
             activity["timestamps"]=json!({"start":self.start});

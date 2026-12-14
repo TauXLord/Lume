@@ -75,7 +75,8 @@ try{
  await a.waitForFunction(()=>document.querySelector('#discordStatus').textContent.includes('enviada'),null,{timeout:12000});
  assert.equal(activities[0].details,'Em chamada de voz');
  assert.deepEqual(activities[0].buttons,[{label:'Baixar Lume',url:'https://github.com/TauXLord/Lume/releases'}]);
- assert.ok(!activities[0].assets && !activities[0].state);
+ assert.deepEqual(activities[0].assets,{large_image:'lume',large_text:'Lume'});
+ assert.ok(!activities[0].state);
  await a.uncheck('#discord');
  for(let n=0;n<50 && activities.at(-1)!==null;n++)await new Promise(r=>setTimeout(r,100));
  assert.equal(activities.at(-1),null);
