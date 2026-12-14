@@ -7,7 +7,7 @@ name: Lume
 
 on:
   push:
-    branches: ["**"]
+    branches: ["**", "!publish/beta-11"]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:

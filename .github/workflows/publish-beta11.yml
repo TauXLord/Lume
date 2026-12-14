@@ -1,0 +1,150 @@
+# Recovery for the Maven Central dependency resolution failure. Only the CI configuration differs.
+# Both runners build d473060 directly. No user or updater secret is required.
+name: Publicar Lume Beta 11
+on:
+  push:
+    branches: [publish/beta-11]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  SOURCE: d473060f77b503bf0396be3d850eb49283187cfd
+  IOS: 266dbd7cc7cdf5965b84fe4f572cf771a5e16f6f
+  MOBILE: a9b2dc75cdfa53e3d6cd40289de889443e88c789
+  TAG: v2.0.0-beta.11
+
+jobs:
+  verify:
+    name: Conferir testes, pacotes e assinaturas
+    if: github.repository == 'TauXLord/Lume'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - name: Conferir origem e resultados de cada plataforma
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          api="repos/$GITHUB_REPOSITORY/actions/runs"
+          require_jobs() {
+            local run="$1" commit="$2"
+            shift 2
+            gh api "$api/$run" | jq -e --arg commit "$commit" '.head_sha == $commit and .event == "push"'
+            gh api "$api/$run/jobs?per_page=100" > jobs.json
+            for job in "$@"; do
+              jq -e --arg job "$job" 'any(.jobs[]; .name == $job and .conclusion == "success")' jobs.json
+              echo "$job OK"
+            done
+          }
+          require_jobs 49378340507 "$SOURCE" Testes "Instalador Windows" "Instalador Linux" "Instalador macOS Intel" "Instalador macOS Apple Silicon"
+          require_jobs 49379593148 "$MOBILE" "Android (APK de teste)" "Vídeo no Android 15"
+          # The simulator smoke test already ran on the exact iOS inputs.
+          # Recheck their equality before accepting that job, independently of
+          # the new macOS queue. There is no iOS binary in this distribution.
+          require_jobs 49367001411 "$IOS" "iOS (simulador)"
+          git fetch --no-tags --depth=1 origin "$IOS"
+          git diff --exit-code "$IOS" "$SOURCE" -- mobile web scripts/mobile-icons.py Lume.icon
+      - uses: actions/download-artifact@v6
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49378340507
+          pattern: Lume-*
+          path: packages/desktop
+      - uses: actions/download-artifact@v6
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49379593148
+          name: Lume-Android-debug
+          path: packages/android
+      - name: Preparar os arquivos da Beta 11
+        run: |
+          set -euo pipefail
+          python3 -m venv .venv
+          .venv/bin/pip install cryptography==46.0.3
+          .venv/bin/python scripts/release.py packages dist
+          (cd dist && sha256sum --check SHA256SUMS.txt)
+          # Match the seven independently checked payloads byte-for-byte.
+          (cd dist && sha256sum --check -) <<'HASHES'
+          6a8e2d28ff5b9776b492289118c23c31d19ca54f7574ed5928627cbd72ac1af0  Atualizacao-Mac-Apple-Silicon.app.tar.gz
+          0784ab58f65fe9da609801015ed9398a1c48dcead1406dfc0cd3b322bb7402e6  Atualizacao-Mac-Intel.app.tar.gz
+          053f783dc8c1b04788925116be788479d84d99828ce77cfb4810affa2bb3fa06  Lume-Android-Teste.apk
+          267dd7930f552fa2adcd80416a7352d202e3d6b6386af9841d063dca2dee257e  Lume-Linux-Ubuntu-Debian-64bits.deb
+          b977b984eb1e3c1698d776ab3f845af22b867c8f81800c303f280d0a954d467b  Lume-Mac-Apple-Silicon.dmg
+          c4feb151a97e5bb6bd7d685a5baa9b15340c38fbeb272e6372fd1ad6c040393f  Lume-Mac-Intel.dmg
+          f1f59717f755d3f7b89c8c4928ba0f212ca902ee2dbedfe3eaeb15ce24ef948a  Lume-Windows-64bits-Instalar.exe
+          HASHES
+          rm dist/Lume-Mac-{Intel,Apple-Silicon}.zip dist/SHA256SUMS.txt
+          (cd dist && sha256sum * > ../manifest && mv ../manifest SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Downloads-Lume
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    name: Publicar e conferir a Beta 11
+    needs: verify
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          name: Downloads-Lume
+          path: public
+      - name: Verificar os cinco downloads e os oito destinos do atualizador
+        run: |
+          set -euo pipefail
+          test "$(jq -r .version desktop/tauri.conf.json)" = "${TAG#v}"
+          test "$(jq -r .version public/latest.json)" = "${TAG#v}"
+          (cd public && sha256sum --check SHA256SUMS.txt)
+          sed "s|@TAG@|$TAG|g" docs/NOTAS.md > notes.md
+          python3 - <<'PY'
+          import json, pathlib, re
+          assets = pathlib.Path('public')
+          prefix = 'https://github.com/TauXLord/Lume/releases/download/v2.0.0-beta.11/'
+          links = re.findall(re.escape(prefix) + r'([^)]*)[)]', pathlib.Path('notes.md').read_text())
+          assert len(set(links)) == 5 and all((assets / f).is_file() for f in links)
+          updates = json.loads((assets / 'latest.json').read_text())['platforms']
+          assert len(updates) == 8
+          for item in updates.values():
+              assert item['url'].startswith(prefix)
+              path = assets / item['url'].removeprefix(prefix)
+              assert path.is_file() and path.with_suffix(path.suffix+'.sig').read_text().strip() == item['signature']
+          PY
+      - name: Comparar com o rascunho e liberar apenas o pré-lançamento
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          gh api "$repo/releases?per_page=100" > releases.json
+          jq -e --arg t "$TAG" 'all(.[]; .tag_name != $t)' releases.json
+          current="$(git ls-remote --tags origin "refs/tags/$TAG")"
+          test -z "$current"
+          gh release create "$TAG" public/* --target "$SOURCE" --draft --prerelease --title 'Lume Beta 11 • Android, prévias e Discord' --notes-file notes.md
+          gh api "$repo/releases?per_page=100" | jq -e --arg t "$TAG" --arg sha "$SOURCE" '[.[] | select(.tag_name == $t and .draft and .prerelease and .target_commitish == $sha)] | select(length == 1) | .[0]' > draft.json
+          rid="$(jq -er '.id' draft.json)"
+          jq -e '(.assets | length == 13) and all(.assets[]; .state == "uploaded")' draft.json
+          mkdir check
+          for file in public/*; do
+            name="${file##*/}"
+            id="$(jq -er --arg n "$name" '.assets[] | select(.name == $n) | .id' draft.json)"
+            gh api -H 'Accept: application/octet-stream' "$repo/releases/assets/$id" > "check/$name"
+          done
+          diff -qr public check
+          gh api -X PATCH "$repo/releases/$rid" -F draft=false -F prerelease=true -f make_latest=false -f target_commitish="$SOURCE" > published.json
+          jq -e --arg tag "$TAG" '.tag_name == $tag and .prerelease and (.draft | not) and (.assets | length == 13)' published.json
+          jq -r '.html_url, (.assets[] | .name)' published.json
+          test "$(gh api "$repo/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
