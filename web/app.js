@@ -129,6 +129,13 @@ function redraw(){
  txt('count',users.length+'/'+capacity);
  txt('prompt',active.length?'Telas disponíveis':users.length<=1?'Tudo pronto por aqui':'Quem vai transmitir?');
  txt('sub',active.length?'Escolha Assistir ao lado de um participante.':users.length<=1?(local?'Abra o convite em outra aba para testar.':'Use Convidar para chamar seus amigos.'):'Use Compartilhar tela para iniciar sua transmissão.');
+ if(window.mobileLume?.screen&&screen){
+  txt('prompt','Você está compartilhando a tela');
+  txt('sub','Volte ao aplicativo que quer mostrar. Para encerrar, toque em Parar transmissão.');
+ }else if(window.mobileLume&&camera&&!active.length){
+  txt('prompt','Câmera ligada');
+  txt('sub','Veja seu vídeo em Pessoas. Toque em Câmera para desligar ou trocar a lente.');
+ }
  setButton('lock',locked?'lock-open':'lock-keyhole',locked?'Destrancar sala':'Trancar sala',locked?'Destrancar sala':'Trancar sala');
  people({users,me,mesh,inspect,host:users.find(u=>u.id===me)?.role>=2,requestView:watch,send,remove:u=>confirmAction('Remover participante?',u.name+' perderá o acesso à sessão. Tranque a sala para impedir novos pedidos.',()=>send({t:'remove',id:u.id}))});
  levels(mesh,me,talking);grid?.sync();

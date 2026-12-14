@@ -12,6 +12,8 @@ export function cameraControls(changed) {
     pending?.abort();
     pending = null;
     $('testVideo').disabled = false;
+    txt('videoError','');
+    show('cameraSettings',false);
     stop(preview);
     preview = null;
     $('preview').srcObject = null;
@@ -128,13 +130,15 @@ export function cameraControls(changed) {
       };
       $('preview').srcObject = media;
       show('preview');
+      if (mobile) $('dialog').scrollTop = 0;
       $('preview').play().catch(() => {});
       $('publishVideo').disabled = false;
       txt('videoError', 'Prévia local. Confirme para enviar à sala.');
       await list(mobile ? source : track.getSettings().deviceId).catch(() => {});
-    } catch {
+    } catch (e) {
       if (id !== version) return;
       const denied = e.code === 'CAMERA_DENIED' || e.name === 'NotAllowedError';
+      if (mobile) $('dialog').scrollTop = 0;
       show('cameraSettings', denied && !!mobile?.cameraSettings);
       txt('videoError', denied ? 'Permita o acesso à câmera nas configurações do aplicativo.'
         : stream ? 'Desligue a câmera atual antes de trocar neste aparelho.'

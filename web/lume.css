@@ -266,8 +266,19 @@ details{margin-top:18px}summary,a{color:var(--mint);cursor:pointer}summary{font-
 
 .mobile .toolbar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .mobile .toolbar button{width:100%;min-width:0;min-height:44px;padding:6px;line-height:1.15}
-.mobile .toolbar #camera,.mobile .toolbar #share{grid-column:span 2;grid-row:1;font-size:.88rem}
+.mobile .toolbar #camera,.mobile .toolbar #share{width:100%;min-width:0;padding:6px;grid-column:span 2;grid-row:1;font-size:.88rem}
 .mobile .toolbar #camera span,.mobile .toolbar #share span{display:block}
 .mobile .toolbar #sending{grid-column:1/-1;grid-row:2;text-align:center}
 .mobile #camera[aria-pressed=true]{background:#136454;color:white}
 .mobile #preview{max-height:32dvh;object-fit:contain}
+.mobile #videoSetup{display:flex;flex-direction:column}
+.mobile #videoSetup h2{order:-5}
+.mobile #preview{order:-4}
+.mobile #videoError{order:-3;margin:6px 0}
+.mobile #videoError:empty{display:none}
+.mobile #cameraSettings,.mobile #stopVideo,.mobile #publishVideo{order:-2;margin:6px 0}
+.mobile #videoSetup #publishVideo:disabled{display:none}
+.mobile #videoSetup:has(#compatCamera:checked) .duo{display:none}
+.mobile #videoSetup #testVideo{margin-top:14px}
+.mobile #videoSetup:has(#preview:not([hidden])) #testVideo{display:none}
+@media(max-width:390px){.mobile .toolbar #share .ico{display:none}}
