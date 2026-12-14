@@ -4,7 +4,7 @@ resolver = "3"
 
 [package]
 name = "lume"
-version = "2.0.0-beta.10"
+version = "2.0.0-beta.11"
 edition = "2024"
 rust-version = "1.88"
 description = "Lume • Tela e voz entre amigos"

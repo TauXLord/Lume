@@ -31,6 +31,31 @@ public final class ProjectionService extends Service {
     private VirtualDisplay display;
     private ImageReader reader;
     private FramePort port;
+    private SurfaceEncoder encoder;
+    private Playback audio;
+    private int sourceWidth,sourceHeight,lastW,lastH,lastRate,revision;
+    private boolean hot;
+    private final Runnable heatCheck = new Runnable() {
+        public void run() {
+            if (ending || Build.VERSION.SDK_INT<29) return;
+            int thermal = getSystemService(PowerManager.class).getCurrentThermalStatus();
+            if (!hot && thermal>=PowerManager.THERMAL_STATUS_SEVERE) {
+                hot=true;
+                if (owner!=null) owner.notice(id,"thermal","Aparelho quente. A captura foi reduzida a até 720p e 15 FPS.");
+                resize(sourceWidth,sourceHeight);
+            }
+            if (!ending && !hot) main.postDelayed(this,10000);
+        }
+    };
+    static void fallback(LumeCapture plugin) {
+        if (plugin==owner && current!=null) current.software();
+    }
+    private void software() {
+        if (ending || !port.hardware) return;
+        port.hardware=false;
+        lastW=0;
+        resize(sourceWidth,sourceHeight);
+    }
     private int id;
     private boolean ending;
     private final MediaProjection.Callback callback = new MediaProjection.Callback() {
@@ -101,6 +126,13 @@ public final class ProjectionService extends Service {
             projection.registerCallback(callback, main);
             worker = new HandlerThread("Lume-Projection");
             worker.start();
+            if (port.playback && Build.VERSION.SDK_INT>=29) {
+                audio = new Playback(port,projection,()->{
+                    if (!ending && owner!=null) owner.notice(id,"audio","O Android interrompeu o áudio dos aplicativos.");
+                });
+                audio.start();
+            }
+            heatCheck.run();
             resizeToScreen();
         } catch (RuntimeException e) {
             finish("O Android não iniciou a captura. Confirme a permissão e tente novamente.");
@@ -127,16 +159,69 @@ public final class ProjectionService extends Service {
 
     private void resize(int w, int h) {
         if (ending || w <= 0 || h <= 0 || projection == null) return;
-        double factor = Math.min(1.0, Math.min(port.height / (double)Math.min(w,h),
-            1280.0 / Math.max(w,h)));
+        sourceWidth=w;
+        sourceHeight=h;
+        float refresh = getSystemService(WindowManager.class).getDefaultDisplay().getRefreshRate();
+        int fps = Math.min(port.fps,Math.max(15,Math.round(refresh)));
+        int target = hot ? Math.min(720,port.height) : port.height;
+        if (hot) fps=Math.min(fps,15);
+        double factor = Math.min(1.0, Math.min(target / (double)Math.min(w,h),3840.0 / Math.max(w,h)));
+        factor=Math.min(factor,Math.sqrt(8294400.0/w/h));
         int width = Math.max(2, (int)(w * factor) & ~1);
         int height = Math.max(2, (int)(h * factor) & ~1);
-        if (reader != null && reader.getWidth() == width && reader.getHeight() == height) return;
+        if (lastW==width && lastH==height && lastRate==fps) return;
+        lastW=width;lastH=height;lastRate=fps;
+        int generation=++revision;
         int dpi = getResources().getDisplayMetrics().densityDpi;
         ImageReader previous = reader;
+        SurfaceEncoder previousEncoder=encoder;
+        Handler background = new Handler(worker.getLooper());
+        reader=null;
+        encoder=null;
         try {
-            reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 3);
-            FramePort dest = port;
+            if (Build.VERSION.SDK_INT>=29 && port.hardware && !hot &&
+                    ((long)width*height*fps>30000000L || fps>60 || target>1080)) {
+                encoder=SurfaceEncoder.create(port,width,height,fps,background,
+                    ()->{if (generation==revision) software();});
+            }
+            android.view.Surface surface;
+            if (encoder!=null) surface=encoder.surface();
+            else {
+                // Bound raw traffic when this codec/size is unavailable.
+                double safe=Math.min(1.0,Math.min(1080.0/Math.min(width,height),2304.0/Math.max(width,height)));
+                width=Math.max(2,(int)(width*safe)&~1);
+                height=Math.max(2,(int)(height*safe)&~1);
+                fps=Math.min(fps,(long)width*height>1100000L?30:60);
+                if (getSystemService(ActivityManager.class).isLowRamDevice()) {
+                    double low=Math.min(1.0,960.0/Math.max(width,height));
+                    width=Math.max(2,(int)(width*low)&~1);
+                    height=Math.max(2,(int)(height*low)&~1);
+                    fps=Math.min(fps,24);
+                }
+                port.setRate(fps);
+                reader=ImageReader.newInstance(width,height,PixelFormat.RGBA_8888,3);
+                attach(reader,port,width,height,background);
+                surface=reader.getSurface();
+            }
+            if (display==null) {
+                display=projection.createVirtualDisplay("Lume",width,height,dpi,
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,surface,null,main);
+                if (display==null) throw new IllegalStateException();
+            } else {
+                display.resize(width,height,dpi);
+                display.setSurface(surface);
+            }
+            if (owner!=null) owner.notice(id,"format",width+" × "+height+" · até "+fps+" FPS"+
+                (encoder==null?"":" · H.264 local"));
+        } catch (RuntimeException e) {
+            finish("Não foi possível preparar a imagem da tela.");
+        } finally {
+            if (previous!=null) releaseReader(previous);
+            if (previousEncoder!=null) previousEncoder.close();
+        }
+    }
+
+    private void attach(ImageReader reader,FramePort dest,int width,int height,Handler background) {
             reader.setOnImageAvailableListener(source -> {
                 try (Image image = source.acquireLatestImage()) {
                     if (image == null) return;
@@ -147,20 +232,7 @@ public final class ProjectionService extends Service {
                 } catch (RuntimeException e) {
                     main.post(() -> finish("A captura da tela foi interrompida."));
                 }
-            }, new Handler(worker.getLooper()));
-            if (display == null) {
-                display = projection.createVirtualDisplay("Lume",width,height,dpi,
-                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,reader.getSurface(),null,main);
-                if (display == null) throw new IllegalStateException();
-            } else {
-                display.resize(width,height,dpi);
-                display.setSurface(reader.getSurface());
-            }
-        } catch (RuntimeException e) {
-            finish("Não foi possível preparar a imagem da tela.");
-        } finally {
-            if (previous != null && previous != reader) releaseReader(previous);
-        }
+            },background);
     }
 
     private void releaseReader(ImageReader r) {
@@ -172,6 +244,9 @@ public final class ProjectionService extends Service {
     private void finish(String reason) {
         if (ending) return;
         ending = true;
+        main.removeCallbacks(heatCheck);
+        if (audio!=null) audio.close();
+        if (encoder!=null) encoder.close();
         if (current == this) {
             LumeCapture plugin = owner;
             current = null;

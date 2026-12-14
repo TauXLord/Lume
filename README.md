@@ -27,9 +27,15 @@ O Lume está em testes. O Windows ainda não tem certificado de editor e o Mac a
 3. Se você recebeu o link, abra-o e confirme a entrada. O anfitrião pode precisar aprovar seu pedido.
 4. Clique em **Compartilhar tela**, escolha o áudio e só então selecione a janela ou o monitor. Verifique o que vai transmitir.
 
-O anfitrião precisa manter o Lume aberto. O vídeo e o áudio usam WebRTC. Na internet, o túnel temporário transporta sinalização e chat. Participantes em conexão direta podem ver o endereço IP uns dos outros.
+O anfitrião precisa manter o Lume aberto. O vídeo e o áudio usam WebRTC. Na internet, o túnel temporário transporta sinalização, chat e, quando habilitadas, miniaturas. Participantes em conexão direta podem ver o endereço IP uns dos outros.
 
-## Em desenvolvimento • Beta 10
+## Em desenvolvimento • Beta 11
+
+No Android, você pode escolher a resolução, os FPS e o limite de dados por espectador ao compartilhar a tela. No computador, abra **Áudio e desempenho → Prévias e Discord** para exibir sua atividade. A imagem da tela e a publicação do convite exigem permissões separadas.
+
+[Como testar a Beta 11 e proteger sua privacidade](docs/BETA11.md)
+
+### Melhorias da Beta 10
 
 A versão em revisão traz convites com opção de download, perfil sem cadastro, zoom nas transmissões, novo seletor de áudio e atualizações em uma única lista automática. A disponibilidade do som de aplicativos e da captura depende do sistema.
 

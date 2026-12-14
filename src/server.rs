@@ -262,6 +262,18 @@ async fn upgrade(State(e): State<Endpoint>, headers: HeaderMap, ws: WebSocketUpg
             session(e, sock).await;
         })
 }
+async fn public_frame(
+    State(e): State<Endpoint>,
+    axum::extract::Path(name): axum::extract::Path<String>,
+) -> Response {
+    if !e.admin && let Some(key) = name.strip_suffix(".jpg")
+        && key.len()==48
+        && let Some(bytes) = e.server.room.lock().unwrap().as_ref().and_then(|r| r.public_frame(key))
+    {
+        return ([(header::CONTENT_TYPE, "image/jpeg")], bytes).into_response();
+    }
+    StatusCode::NOT_FOUND.into_response()
+}
 fn routes(server: Arc<Server>, admin: bool) -> Router {
     let slots = if admin { 6 } else { server.limit + 40 };
     let e = Endpoint {
@@ -378,6 +390,8 @@ fn routes(server: Arc<Server>, admin: bool) -> Router {
                 )
             }),
         )
+        .route("/sharing.js", asset!("sharing.js", "text/javascript; charset=utf-8"))
+        .route("/preview/{name}", get(public_frame))
         .route("/ws", get(upgrade));
     // Accounts live on the host computer. Only the host page, with its key,
     // reaches them. Guests sign in through their own Lume.

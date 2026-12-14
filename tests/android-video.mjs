@@ -7,7 +7,7 @@ const adb = (...args) => execFileSync('adb',['-e',...args],{encoding:'utf8',time
 const shell = (...args) => adb('shell',...args);
 assert.equal(process.env.GITHUB_ACTIONS,'true');
 assert.equal(shell('getprop','ro.boot.qemu') || shell('getprop','ro.kernel.qemu'),'1');
-const app = 'app.lume.mobile.video';
+const app = 'app.lume.mobile.beta11';
 const until = async (fn,label,ms=20000) => {
   const end = Date.now()+ms;
   while(Date.now()<end){
@@ -81,7 +81,13 @@ async function consent(camera){
 }
 try {
   console.log(await evaluate('navigator.userAgent'));
-  await evaluate(`window.issues=[];
+  await evaluate(`window.issues=[];window.pcmPeak=0;window.pcmCount=0;
+    addEventListener('message',e=>{
+      if(!(e.data instanceof ArrayBuffer)||e.data.byteLength<20||new DataView(e.data).getUint32(0,true)!==0x314d4350)return;
+      window.pcmCount++;
+      const samples=new Int16Array(e.data,20);
+      for(let i=0;i<samples.length;i+=16)window.pcmPeak=Math.max(window.pcmPeak,Math.abs(samples[i]));
+    });
     addEventListener('unhandledrejection',e=>issues.push(String(e.reason)));
     addEventListener('message',e=>{if(e.data instanceof ArrayBuffer && !window.frameInfo)
       window.frameInfo=[!!e.source,e.data.byteLength]});
@@ -108,13 +114,16 @@ try {
     if(!compat)await evaluate("click('camera');click('stopVideo')");
     await wait(600);
   }
-  await evaluate("click('share');click('startProjection')");
+  await evaluate("click('share');byId('mobileSize').value='1080';byId('mobileRate').value='60';click('mobileSound');click('startProjection')");
+  await consent(true);
   await consent(false);
   await until(()=>evaluate("!!window.screenMedia && !byId('sending').hidden"),'screen frames');
-  console.log('Projection started');
+  console.log('Projection started',await evaluate("byId('sending').textContent"));
+  assert.equal(await evaluate("screenMedia.getAudioTracks()[0]?.readyState"),'live');
   await evaluate(`(async()=>{
     const a=window.tx=new RTCPeerConnection(),b=window.rx=new RTCPeerConnection();
     for(const media of [cameraMedia,screenMedia])a.addTrack(media.getVideoTracks()[0],media);
+    a.addTrack(screenMedia.getAudioTracks()[0],screenMedia);
     const gather=async pc=>{
       await pc.setLocalDescription();
       if(pc.iceGatheringState!=='complete')await new Promise(ok=>pc.onicegatheringstatechange=()=>{
@@ -124,7 +133,7 @@ try {
     };
     await b.setRemoteDescription(await gather(a));await a.setRemoteDescription(await gather(b));
     window.screenCount=async()=>[...(await b.getReceivers()[1].getStats()).values()].find(s=>s.type==='inbound-rtp')?.framesDecoded;
-    window.frames=async()=>[...(await rx.getStats()).values()].filter(s=>s.type==='inbound-rtp').map(s=>[s.framesDecoded,s.frameWidth,s.frameHeight]);
+    window.frames=async()=>[...(await rx.getStats()).values()].filter(s=>s.type==='inbound-rtp' && s.kind==='video').map(s=>[s.framesDecoded,s.frameWidth,s.frameHeight]);
   })()`);
   await until(async()=>{
     await evaluate("document.body.style.opacity=document.body.style.opacity==='0.9'?'1':'0.9'");
@@ -132,6 +141,17 @@ try {
     return counts.length===2&&counts.every(([n])=>n>=3);
   },'dual WebRTC video');
   console.log('Decoded streams [frames, width, height]',await evaluate('frames()'));
+  await evaluate(`window.audioStats=async()=>[...(await rx.getStats()).values()]
+    .filter(s=>s.type==='inbound-rtp' && s.kind==='audio')
+    .map(s=>[s.packetsReceived,s.totalAudioEnergy])`);
+  shell('cmd','media_session','volume','--stream','3','--set','12');
+  shell('am','start','-W','-n','test.lume.tone/.Tone');
+  await until(async()=> (await evaluate('audioStats()')).some(([packets])=>packets>10),'audio packets');
+  await wait(3600);
+  console.log('PCM [packets, peak]',await evaluate('[pcmCount,pcmPeak]'));
+  const sound=await evaluate('audioStats()');
+  console.log('Playback receiver [packets, energy]',sound);
+  if(!sound.some(([,energy])=>energy>0.00001))console.warn('::warning::Áudio sem energia mensurável no emulador.');
   // The system screen (not a camera) should keep moving while Lume is backgrounded.
   shell('am','start','-W','-a','android.settings.SETTINGS');
   await wait(1500);

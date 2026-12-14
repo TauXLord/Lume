@@ -6,7 +6,7 @@ export async function sizing(video){
  try{video.contentHint=fps>=24?'motion':'detail'}catch{}
  await video.applyConstraints({...(h?{height:{max:h}}:{}),frameRate:{max:fps,ideal:fps}});
 }
-export async function capture({mode,ids,device,surface},ended,warn,signal,changed){
+export async function capture({mode,ids,device,surface,format},ended,warn,signal,changed){
  let screen,extra,processing,cancelled=false;
  const close=()=>{
   if(cancelled)return;
@@ -21,9 +21,9 @@ export async function capture({mode,ids,device,surface},ended,warn,signal,change
  const lost=()=>{if(!cancelled){close();ended()}};
  try{
  check();
- const wants=mode==='system'||mode==='tab'||mode==='window';
+ const wants=mode==='playback'||mode==='system'||mode==='tab'||mode==='window';
  const mobile=globalThis.window?.mobileLume?.screen;
- if(mobile)screen=await mobile({height:prefs.lowData?360:Math.min(prefs.height||720,prefs.performance==='high'?720:540),fps:15,signal,warn});
+ if(mobile)screen=await mobile({height:prefs.height,fps:prefs.fps,audio:mode==='playback',format,signal,warn});
  else screen=await navigator.mediaDevices.getDisplayMedia({video:{displaySurface:surface,frameRate:{ideal:Number(prefs.fps)||30}},audio:wants,systemAudio:mode==='system'?'include':'exclude',windowAudio:mode==='window'?'window':'exclude',selfBrowserSurface:'exclude',surfaceSwitching:'exclude'});
  check(screen);
  const track=screen.getVideoTracks()[0];track.onended=lost;
@@ -31,7 +31,8 @@ export async function capture({mode,ids,device,surface},ended,warn,signal,change
  if((mode==='tab'&&actual!=='browser')||(mode==='window'&&actual!=='window')){
  throw Error('A superfície escolhida não corresponde ao áudio solicitado.');
  }
- if(!mobile)try{await sizing(track)}catch{warn('O sistema não aceitou todos os limites de captura.')}
+ if(mobile){try{track.contentHint=Number(prefs.fps)>=24?'motion':'detail'}catch{}}
+ else try{await sizing(track)}catch{warn('O sistema não aceitou todos os limites de captura.')}
  check();
  let audio=null;
  const audioLost=remaining=>{

@@ -1,3 +1,4 @@
+import {sharing} from './sharing.js';
 import {handoff} from './handoff.js';
 import {updates} from './updates.js';
 import {effects,cue} from './effects.js';
@@ -21,6 +22,7 @@ let host=!!localKey,local=false,lan=false,started=false,closed=false,locked=fals
 let ws,endpoint,hello,sessionToken,mesh,grid,startTime,ticker,meter,attempt=0,deadline=0,nextAttempt,timeout;
 let users=[],waiting=[],profiles=new Map(),selected=new Set(),unread=0,muted=false;
 let captureRequest,microphoneRequest,sourceVersion=0;
+let captureFormat="";
 let screen=null,mic=null,talking=false,requesting=false,choosing=false,epoch=0,photo='';
 let native=null,platform,joining=false;
 const send=obj=>{if(ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify(obj))};
@@ -72,7 +74,7 @@ $('saveProfile').onclick=()=>{
  const user=$('username').value.trim().toLowerCase()||(username(name).length>=2?username(name):'lume'+crypto.randomUUID().slice(0,6));
  if(!/^[a-z0-9._-]{2,22}$/.test(user)||!validName(name)){txt('profileError','Preencha o nome e use 2 a 22 letras sem acento, números, ponto, hífen ou _ no usuário.');return}
  if(users.some(u=>u.id!==me&&(u.user===user||u.name.toLowerCase()===name.toLowerCase()))){txt('profileError','Nome ou usuário em uso na sala.');return}
- Object.assign(prefs,{bio:$('bio').value,private:$('private').checked,hideDevice:$('hideDevice').checked,avatar:photo,status:$('presence').value,note:$('note').value.trim(),user,name});save(true);syncProfile();$('name').value=name;
+ Object.assign(prefs,{bio:$('bio').value,private:$('private').checked,hideDevice:$('hideDevice').checked,avatar:photo,status:$('presence').value,note:$('note').value.trim(),user,name});save(true);social.update();syncProfile();$('name').value=name;
  if(started)announce();$('dialog').close();
 };
 $('invite').onclick=()=>{
@@ -86,6 +88,9 @@ function announce(){
  profileTimer=setTimeout(()=>{if(!closed&&mesh){send({...profile(),bio:prefs.bio,device:device(),...(prefs.private?{note:'',avatar:'',bio:'',status:'online'}:{})});lastProfile=Date.now()}},pause);
 }
 let currentInvite='';
+const social=sharing(()=>({api:native,clientId:native?.discordId,
+ connected:!!mesh&&!closed,screen,camera,watching:!!mesh?.inbound.size,
+ participants:users.filter(u=>u.active).length,host,locked,invite:currentInvite}),send,redraw);
 async function copy(value){
  try{await navigator.clipboard.writeText(value);$('dialog').close();toast('Convite copiado.')}
  catch{$('link').value=value;$('link').focus();$('link').select();txt('inviteText','Copie o texto selecionado com Ctrl+C ou ⌘C.')}
@@ -137,7 +142,7 @@ function redraw(){
   txt('sub','Veja seu vídeo em Pessoas. Toque em Câmera para desligar ou trocar a lente.');
  }
  setButton('lock',locked?'lock-open':'lock-keyhole',locked?'Destrancar sala':'Trancar sala',locked?'Destrancar sala':'Trancar sala');
- people({users,me,mesh,inspect,host:users.find(u=>u.id===me)?.role>=2,requestView:watch,send,remove:u=>confirmAction('Remover participante?',u.name+' perderá o acesso à sessão. Tranque a sala para impedir novos pedidos.',()=>send({t:'remove',id:u.id}))});
+ people({previews:social.images,users,me,mesh,inspect,host:users.find(u=>u.id===me)?.role>=2,requestView:watch,send,remove:u=>confirmAction('Remover participante?',u.name+' perderá o acesso à sessão. Tranque a sala para impedir novos pedidos.',()=>send({t:'remove',id:u.id}))});
  levels(mesh,me,talking);grid?.sync();
 }
 let camera=null;
@@ -147,6 +152,7 @@ const closeCamera=cameraControls((track,notify)=>{
  update();redraw();
 });
 function controls(){
+ social.update();
  const mask=users.find(u=>u.id===me)?.mask||0;
  $('mic').disabled=!!(mask&1);$('camera').disabled=!!(mask&4);
  $('camera').setAttribute('aria-pressed',!!camera);
@@ -158,7 +164,7 @@ function controls(){
  $('share').disabled=choosing||!!(mask&2);$('share').className=screen?'danger':'primary';
  const sound=screen?.audio?.readyState==='live';
  show('sending',!!screen);
- if(screen)txt('sending',sound?'Tela com áudio':'Tela sem áudio');
+ if(screen)txt('sending',(sound?'Tela com áudio':'Tela sem áudio')+(captureFormat?' · '+captureFormat:''));
  native?.indicator(sound?'sound':!!screen,!!mic,!!camera).catch(()=>{});
 }
 function update(){
@@ -167,7 +173,7 @@ function update(){
  controls();
 }
 function endCapture(notify=true){
- captureRequest?.abort();screen?.close();screen=null;if(notify){send({t:'share',on:false});cue('shareOff')};update();redraw();
+ captureRequest?.abort();screen?.close();screen=null;social.stop();if(notify){send({t:'share',on:false});cue('shareOff')};update();redraw();
 }
 function silence(notify=true){if(mic)cue("micOff");mic?.close();mic=null;talking=false;if(notify)send({t:'mic',on:false});update()}
 $('mic').onclick=async()=>{
@@ -186,7 +192,7 @@ function hear(value){
 $('sound').onclick=()=>hear(!muted);$('unlock').onclick=()=>hear(false);
 function cleanup(){
  epoch++;sourceVersion++;audioVersion++;captureRequest?.abort();microphoneRequest?.abort();clearTimeout(profileTimer);clearInterval(ticker);clearInterval(meter);
- closeCamera(false);grid?.clear();grid=null;mesh?.close();mesh=null;
+ closeCamera(false);grid?.clear();grid=null;mesh?.close();mesh=null;social.close();
  screen?.close();screen=null;mic?.close();mic=null;talking=false;
  native?.stop?.().catch(()=>{});controls();$('dialog').close();
 }
@@ -219,7 +225,9 @@ function message(m){
  case 'policy':configure(m,me);break;
  case 'erase':for(const item of $('messages').children)if(item.dataset.message===String(m.message))item.remove();break;
  case 'pending':status('Aguardando aprovação','Confirme o código com o anfitrião. O pedido vale por dois minutos.',m.pin);break;
+ case 'preview':case 'publicFrame':social.receive(m);break;
  case 'welcome':
+  social.welcome(m.previews);
   cue(started?'back':'accepted');
   if(!started)startTime=Date.now();else toast('Reconectado. Ative o microfone e a tela novamente se quiser.');
   started=true;deadline=attempt=0;me=m.id;local=m.local;lan=m.lan;capacity=m.limit;sessionToken=m.resume;
@@ -232,8 +240,8 @@ function message(m){
   ticker=setInterval(metrics,1000);meter=setInterval(()=>{mesh?.activity();if(mesh)levels(mesh,me,talking)},300);
   lastProfile=0;announce();controls();break;
  case 'invite':
-  if(currentInvite&&currentInvite!==m.url)txt('inviteText','Convite renovado. O anterior foi invalidado.');
-  currentInvite=m.url;$('link').value=lan?code(m.url):m.url;break;
+  if(currentInvite&&currentInvite!==m.url)txt('inviteText','Convite renovado. O anterior foi invalidado. Para publicar o novo no Discord, autorize novamente.');
+  currentInvite=m.url;social.update();$('link').value=lan?code(m.url):m.url;break;
  case 'queue':
   if(m.people.length>waiting.length){cue('request');tab(false);toast('Novo pedido de entrada. Confira o código antes de aceitar.')}
   waiting=m.people;queue();break;
@@ -256,12 +264,12 @@ function message(m){
   if(current?.mask&1){microphoneRequest?.abort();if(mic)silence(false)}
   if(current?.mask&2){captureRequest?.abort();if(screen)endCapture(false)}
   if(current?.mask&4)closeCamera(false);
-  mesh.sync(users);update();redraw();break;
+  social.roster(users);mesh.sync(users);update();redraw();break;
  }
  case 'watch':case 'view':{
   const map=m.t==='watch'?mesh.outbound:mesh.inbound;
   if(m.level)map.set(m.id,m.level);else map.delete(m.id);
-  mesh.sync();redraw();break;
+  mesh.sync();social.update();redraw();break;
  }
  case 'signal':mesh.receive(m.from,m.data);break;
  case 'retry':if(mesh.peers.has(m.id)){mesh.connect(m.id);mesh.sync();redraw()}break;
@@ -443,9 +451,15 @@ function nativeSystem(){return !!native?.processAudio&&(platform==='linux'||(pla
 $('share').onclick=()=>screen?endCapture():selectSource();
 $('swap').onclick=()=>selectSource();
 function selectSource(){
+ social.picker();
  if(choosing)return;
  if(window.mobileLume?.screen){
   $('audioMode').replaceChildren();opt('audioMode','none','Sem áudio');
+  for(const [key,id,setting] of [['mobileSize','resolution','height'],['mobileRate','fps','fps']]){
+   $(key).replaceChildren(...Array.from($(id).options,o=>o.cloneNode(true)));
+   $(key).value=prefs[setting];
+  }
+  $('mobileBitrate').value=prefs.bitrate;$('mobileSound').checked=false;
   panel('androidShare');return;
  }
  if(!navigator.mediaDevices?.getDisplayMedia)return toast('Este dispositivo não oferece captura de tela.');
@@ -470,7 +484,12 @@ function selectSource(){
  txt('shareAction',screen?'Escolher nova fonte':'Escolher tela ou janela');
  txt('pickText',screen?'A tela atual continua ao vivo até você confirmar a nova fonte.':'Selecione o áudio. Na próxima etapa, escolha a tela ou janela.');
 };
-$('startProjection').onclick=()=>$('go').onclick();
+$('startProjection').onclick=()=>{
+ prefs.height=Number($('mobileSize').value);prefs.fps=Number($('mobileRate').value);
+ prefs.bitrate=Math.min(100,Math.max(0,Number($('mobileBitrate').value)||0));save();
+ if($('mobileSound').checked){opt('audioMode','playback','Som dos apps');$('audioMode').value='playback'}
+ $('go').onclick();
+};
 $('go').onclick=async()=>{
  if(choosing)return;const old=screen;
  const choice=$('audioMode').value,mode=choice==='omit'?'mix':choice;
@@ -492,15 +511,17 @@ $('go').onclick=async()=>{
    if(screen.audio?.readyState==='ended')screen.audio=null;
    update();
   };
-  result=await capture({...pick,device,surface:mode==='tab'?'browser':'window'},ended,toast,captureRequest.signal,audioChanged);
-  result.isolated=mode==='app'||mode==='mix'&&ids.every(id=>id>0)||pick.mode==='exclude'&&pick.ids[0]===-1||mode==='system'&&platform==='darwin'&&nativeSystem();
+  captureFormat='';
+  const format=text=>{if(generation===epoch){captureFormat=text;controls()}};
+  result=await capture({...pick,device,format,surface:mode==='tab'?'browser':'window'},ended,toast,captureRequest.signal,audioChanged);
+  result.isolated=mode==='playback'||mode==='app'||mode==='mix'&&ids.every(id=>id>0)||pick.mode==='exclude'&&pick.ids[0]===-1||mode==='system'&&platform==='darwin'&&nativeSystem();
   if(closed||generation!==epoch){result.close();return}
   // Swapping keeps the call: the new tracks replace the old ones in place.
   if(old){
    try{await mesh.switchScreen(result)}catch(e){result.close();throw e}
    if(generation!==epoch||closed||old!==screen||result.track.readyState!=='live'){result.close();update();return}
   }
-  screen=result;old?.close();if(!old){send({t:'share',on:true});cue('shareOn')};update();redraw();
+  screen=result;old?.close();if(!old){send({t:'share',on:true});cue('shareOn')};social.start();update();redraw();
  }catch(e){if(generation===epoch&&!closed)toast(report(e))}finally{choosing=false;captureRequest=null;controls()}
 };
 // Inside the Lume window the page behaves like an app: no browser menu, zoom,

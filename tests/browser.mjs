@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {createServer} from 'node:net';
+import {once} from 'node:events';
 import {createRequire} from 'node:module';
 const {chromium}=createRequire(import.meta.url)('playwright');
 
@@ -14,6 +16,34 @@ const home=mkdtempSync(join(tmpdir(),'lume-browser-'));
 // A temporary config folder hides the PulseAudio cookie and runtime link. Name both.
 const server=/Server String: (\S+)/.exec(execFileSync('/usr/bin/pactl',['info'],{encoding:'utf8'}))[1];
 const env={PULSE_SERVER:server.startsWith('/')?'unix:'+server:server,PULSE_COOKIE:join(process.env.HOME,'.config/pulse/cookie'),...process.env,XDG_CONFIG_HOME:home};
+// A private IPC peer receives the real Rust publisher's activity. No account
+// or live Discord service is used by this integration test.
+env.XDG_RUNTIME_DIR=home;
+env.LUME_DISCORD_APP_ID='1582104647492042813';
+const activities=[];
+const ipc=createServer(socket=>{
+ let buf=Buffer.alloc(0);
+ socket.on('data',chunk=>{
+  buf=Buffer.concat([buf,chunk]);
+  while(buf.length>=8){
+   const op=buf.readUInt32LE(),end=8+buf.readUInt32LE(4);
+   if(buf.length<end)return;
+   const body=JSON.parse(buf.subarray(8,end));
+   buf=buf.subarray(end);
+   if(op===0)assert.equal(body.client_id,env.LUME_DISCORD_APP_ID);
+   else{
+    assert.equal(body.cmd,'SET_ACTIVITY');
+    activities.push(body.args.activity);
+   }
+   const response=Buffer.from(JSON.stringify(op===0?{evt:'READY'}:{cmd:body.cmd,nonce:body.nonce}));
+   const header=Buffer.alloc(8);
+   header.writeUInt32LE(1);header.writeUInt32LE(response.length,4);
+   socket.write(Buffer.concat([header,response]));
+  }
+ });
+});
+ipc.listen(join(home,'discord-ipc-0'));
+await once(ipc,'listening');
 const core=spawn(process.argv[2],['--no-open'],{stdio:['ignore','pipe','inherit'],env});
 const tone=spawn('/usr/bin/pacat',['--playback','--format=float32le','--rate=48000','--channels=2','--client-name=JogoDeTeste'],{stdio:['pipe','ignore','ignore']});
 const block=Buffer.alloc(4800*8);for(let i=0;i<4800;i++){const v=Math.sin(i*2*Math.PI*330/48000)*.5;block.writeFloatLE(v,i*8);block.writeFloatLE(v,i*8+4)}
@@ -37,6 +67,23 @@ try{
   input.value='65';input.dispatchEvent(new Event('input'));
  });
  await a.selectOption('#fps','24');
+ await a.click('#sharing');
+ assert.equal(await a.inputValue('#previewMode'),'off');
+ assert.equal(await a.isChecked('#discord'),false);
+ assert.equal(await a.isDisabled('#discordImage'),true);
+ await a.check('#discord');
+ await a.waitForFunction(()=>document.querySelector('#discordStatus').textContent.includes('enviada'),null,{timeout:12000});
+ assert.equal(activities[0].type,0);
+ assert.equal(activities[0].details,'Em chamada de voz');
+ assert.deepEqual(activities[0].buttons,[{label:'Baixar Lume',url:'https://github.com/TauXLord/Lume/releases'}]);
+ assert.deepEqual(activities[0].assets,{large_image:'lume',large_text:'Lume'});
+ assert.ok(!activities[0].state);
+ await a.uncheck('#discord');
+ for(let n=0;n<50 && activities.at(-1)!==null;n++)await new Promise(r=>setTimeout(r,100));
+ assert.equal(activities.at(-1),null);
+ console.log('OK • atividade enviada e removida no IPC privado do teste');
+ await a.selectOption('#previewMode','blur');
+ await a.click('#doneSharing');
  await a.click('#close');
  await new Promise(r=>setTimeout(r,600));
  assert.equal(JSON.parse(readFileSync(join(home,'Lume','ajustes-v2.json'),'utf8')).name,'Ana');
@@ -102,6 +149,19 @@ try{
  console.log('OK • tela com o som somente do aplicativo escolhido');
 
  await b.waitForFunction(()=>window.shareNotifications===1);
+ await b.waitForFunction(()=>document.querySelector('#roster .still img')?.naturalWidth>0);
+ assert.equal(await b.locator('#grid video').count(),0);
+ await a.click('#options');await a.click('#sharing');await a.selectOption('#previewMode','off');
+ await b.waitForFunction(()=>!document.querySelector('#roster .still'));
+ await a.check('#discord');
+ await a.waitForFunction(()=>document.querySelector('#discordStatus').textContent.includes('enviada'),null,{timeout:12000});
+ assert.equal(activities.at(-1).type,3);
+ assert.equal(activities.at(-1).details,'🔴 Transmitindo a tela ao vivo');
+ assert.equal(activities.at(-1).assets.large_image,'lume');
+ await a.uncheck('#discord');
+ console.log('OK • transmissão usa Assistindo no Discord sem publicar a imagem');
+ await a.click('#close');
+ console.log('OK • prévia disponível sem assistir e removida ao ocultar');
  const watch=b.getByRole('button',{name:'Assistir'});await watch.first().click();
  const probe=async()=>b.evaluate(async()=>{
   const media=[...document.querySelectorAll('video,audio')].filter(m=>m.srcObject);
@@ -178,4 +238,4 @@ try{
  await browser.close();
  process.exitCode=0;
 }catch(e){console.error(e);process.exitCode=1}
-finally{clearInterval(feed);tone.kill();core.kill();await browser?.close().catch(()=>{});rmSync(home,{recursive:true,force:true})}
+finally{clearInterval(feed);tone.kill();core.kill();ipc.close();await browser?.close().catch(()=>{});rmSync(home,{recursive:true,force:true})}

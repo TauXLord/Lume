@@ -11,6 +11,9 @@ Esta é uma versão de teste. Os pacotes de atualização usam assinatura própr
 
 ## Novidades
 
+- Ajustes de qualidade e áudio interno opcional no Android. A resolução e os FPS efetivos dependem do aparelho.
+- Prévias de tela e atividade do Discord no computador. Veja [como ativar e quais informações podem ficar públicas](https://github.com/TauXLord/Lume/blob/@TAG@/docs/BETA11.md).
+
 - Perfil local sem cadastro e painel de atualizações com a versão instalada.
 - Convites com acesso aos downloads e opção de continuar pelo navegador.
 - Novo ícone, seletor de áudio, som ao começar a transmitir, zoom e centralização.

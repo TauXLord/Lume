@@ -338,9 +338,15 @@
  </section>
  <section id="androidShare" hidden>
   <h2>Compartilhar tela</h2>
-  <p>Escolha o que mostrar na próxima janela do Android. Ao compartilhar a tela inteira, suas notificações também podem aparecer.</p>
-  <p>O som dos aplicativos fica de fora. Use o botão do microfone para conversar.</p>
-  <p>Para encerrar, toque em <strong>Parar transmissão</strong> no Lume ou interrompa pelo Android.</p>
+  <p>O Android vai pedir sua confirmação. A tela inteira pode mostrar notificações.</p>
+  <div class="duo"><div><label for="mobileSize">Resolução</label><select id="mobileSize"></select></div>
+   <div><label for="mobileRate">FPS</label><select id="mobileRate"></select></div></div>
+  <label for="mobileBitrate">Mbps por pessoa · 0 para automático</label>
+  <input id="mobileBitrate" type="number" min="0" max="100" inputmode="numeric">
+  <p class="fine">A qualidade depende do aparelho. 4K e 120 FPS são experimentais.</p>
+  <label class="check"><input id="mobileSound" type="checkbox"> Incluir áudio de jogos e aplicativos</label>
+  <p class="fine">Android 10+. Outros apps podem ser ouvidos mesmo ao mostrar só uma janela. Alguns bloqueiam o som.</p>
+  <label>Prévia na sala<select id="androidPreview"><option value="off">Oculta</option><option value="blur">Desfocada</option><option value="show">Visível</option></select></label>
   <button id="startProjection" class="primary full">Continuar no Android</button>
  </section>
  <section id="videoSetup" hidden>
@@ -386,9 +392,29 @@
   <div id="peerMetrics"></div><button id="copyReport" class="secondary full">Copiar relatório sem identificadores pessoais</button>
   <details><summary>Dados técnicos e avisos</summary><pre id="rawStats"></pre></details>
  </section>
+ <section id="shareSettings" hidden>
+  <h2>Prévias e Discord</h2>
+  <label for="previewMode">Imagem para quem está na sala</label>
+  <select id="previewMode"><option value="off">Oculta</option><option value="blur">Desfocada</option><option value="show">Visível</option></select>
+  <p class="fine">Atualizada a cada dois minutos, sem áudio. O desfoque reduz detalhes, mas ainda pode revelar o conteúdo.</p>
+  <p id="olderRoom" class="fine" hidden>O anfitrião precisa usar a Beta 11 ou superior para as prévias.</p>
+  <div id="discordControls" hidden>
+   <h3>Discord</h3>
+   <label class="check"><input id="discord" type="checkbox"> Mostrar atividade e duração</label>
+   <p class="fine" id="discordStatus" role="status"></p>
+   <label class="check"><input id="discordCount" type="checkbox"> Mostrar número de participantes</label>
+   <h3>Somente nesta sala</h3>
+   <label class="check"><input id="discordInvite" type="checkbox"> Publicar convite no perfil do Discord</label>
+   <label class="check"><input id="discordImage" type="checkbox"> Publicar a prévia desta transmissão (experimental)</label>
+   <p class="fine">Somente para quem abriu uma sala de internet destrancada. O convite pode dar acesso direto conforme as regras da sala. Qualquer pessoa com o endereço da imagem pode vê-la. O Discord pode guardar cópias.</p>
+  </div>
+  <p id="noDiscord" class="fine" hidden>A atividade do Discord está disponível no aplicativo de computador.</p>
+  <button class="primary full" id="doneSharing">Voltar aos ajustes</button>
+ </section>
  <section id="settings" hidden>
   <h2>Áudio e desempenho</h2>
   <div class="row"><button class="secondary full" id="effects">Sons</button><button class="secondary full" id="diagnose">Diagnóstico</button></div>
+  <button class="secondary full" id="sharing">Prévias e Discord</button>
   <label id="notificationsRow" class="check" hidden><input type="checkbox" id="notifications"> Notificar mensagens em segundo plano</label>
   <label for="motion">Animações</label><select id="motion"><option value="full">Completas</option><option value="reduced">Reduzidas</option><option value="none">Desativadas</option></select>
   <label for="preset">Perfil de desempenho</label><select id="preset"><option value="eco">Econômico</option><option value="balance">Equilibrado</option><option value="high">Alta qualidade</option></select>
@@ -417,6 +443,7 @@
   <div id="appFilter" hidden><input type="search" id="findApp" placeholder="Buscar aplicativo" aria-label="Buscar aplicativo"><button class="secondary small" id="scanAudio">Recarregar</button></div>
   <div id="apps" hidden></div>
   <p id="audioCount" class="fine" aria-live="polite" hidden></p>
+  <label>Prévia na sala<select id="pickerPreview"><option value="off">Oculta</option><option value="blur">Desfocada</option><option value="show">Visível</option></select></label>
   <p id="pickError" role="alert"></p>
   <button id="go" class="primary full"><svg class="ico" aria-hidden="true"><use href="#i-monitor-up"/></svg><span id="shareAction">Iniciar transmissão</span></button>
  </section>

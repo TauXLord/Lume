@@ -1,5 +1,13 @@
 # Histórico do Lume
 
+## 2.0.0-beta.11 — em avaliação
+
+- Android com resolução, FPS e limite de bitrate por espectador. Transporte local H.264 em hardware compatível, ajuste térmico e modo de compatibilidade. Áudio de mídia e jogos opcional no Android 10 ou posterior.
+- Correção de escala de transmissão em retrato. A captura respeita os limites da fonte.
+- Prévias opcionais de tela, visíveis ou desfocadas, renovadas a cada dois minutos. O anfitrião precisa usar a Beta 11.
+- Atividade do Discord no desktop via Rust, com duração e opções separadas para contagem de pessoas, convite e imagem experimental. Tudo começa desativado. Ao transmitir ou assistir a uma tela, o título da atividade passa a ser “Assistindo”.
+- [Instruções, privacidade e limites dos testes](docs/BETA11.md).
+
 ## 2.0.0-beta.10.1 — teste no Android
 
 - Compartilhamento nativo da tela com autorização a cada sessão e parada pelo Android ou pelo Lume. Sem áudio interno dos aplicativos.

@@ -3,6 +3,7 @@
 mod accounts;
 mod boost;
 mod capture;
+mod discord;
 mod lan;
 mod native;
 mod policy;
@@ -28,4 +29,4 @@ pub fn use_data_dir(dir: Option<&std::path::Path>) {
 pub use server::{Core, Options, Shell, ShellReply, capacity_from_env, open_browser, start};
 
 pub const BANNER: &str =
-    "Lume 2.0 beta 9 • Compartilhamento de tela\nMantenha o Lume aberto. Convide pelo botão dentro da sala.";
+    "Lume 2.0 beta 11 • Compartilhamento de tela\nMantenha o Lume aberto. Convide pelo botão dentro da sala.";

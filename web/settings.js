@@ -1,4 +1,5 @@
 const defaults={
+ previewMode:'off',discord:false,discordCount:false,
  user:'',name:'',avatar:'',status:'online',note:'',performance:'balance',height:720,fps:30,bitrate:0,lowData:false,cameraHeight:720,cameraFPS:30,mirror:true,
  input:'',output:'',calls:90,streams:80,gain:100,gate:0,echo:true,noise:true,autoGain:true,
  bio:"",private:false,hideDevice:false,autoUpdates:false,notifications:false,sounds:{},motion:"full",people:{}
@@ -23,6 +24,7 @@ export async function load(){
  for(const k of ['calls','streams','gain','gate','bitrate']){
   prefs[k]=Math.max(0,Math.min(k==='gain'?180:100,prefs[k]));
  }
+ if(!['off','blur','show'].includes(prefs.previewMode))prefs.previewMode='off';
  if(![0,480,720,1080,1440,2160].includes(prefs.height))prefs.height=defaults.height;
  if(![15,24,30,60,120].includes(prefs.fps))prefs.fps=defaults.fps;
  prefs.avatar=/^data:image\/jpeg;base64,[A-Za-z0-9+/=]{1,12265}$/.test(prefs.avatar)?prefs.avatar:'';
